@@ -639,6 +639,67 @@ pub struct StateBar {
     pub was: Option<f64>,
 }
 
+/// A continuous node's belief in its box, under the label (a Bayesian
+/// network's Gaussian node): the density as a filled curve, the prior as a
+/// dashed outline behind it, an interval shaded under the curve, a marked
+/// value (e.g. the observed one) and a line of text under it. The heights
+/// share one span (left to right), `band` and `marker` are fractions of it.
+/// Size the box with [`density_box`].
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct NodeDensity {
+    /// The density, 0..=1 at evenly spaced points (three or more).
+    pub heights: Vec<f64>,
+    /// The prior's density on the same scale and span.
+    pub prior: Option<Vec<f64>>,
+    /// An interval (e.g. 90 %), its ends as fractions of the span: the
+    /// curve's area between them drawn darker.
+    pub band: Option<(f64, f64)>,
+    /// A value as a fraction of the span: a line across the curve.
+    pub marker: Option<f64>,
+    /// The line under the curve, e.g. `12.3 (10.1–14.5)`.
+    pub text: String,
+}
+
+/// A density's size in its box (px).
+const DENSITY_W: f64 = 132.0;
+const DENSITY_H: f64 = 28.0;
+
+/// The box a continuous node needs: [`node_box`]'s label, value and badge,
+/// then its density and a text line ([`DrawNode::density`]).
+pub fn density_box(label: &str, value: Option<&str>, badge: Option<&str>, text: &str) -> NodeBox {
+    let b = node_box(label, value, badge, false);
+    let w = DENSITY_W.max(text_w(text, SMALL_PX, false));
+    NodeBox {
+        w: b.w.max(w + 2.0 * BOX_PAD_X).min(STATES_MAX_W),
+        h: b.h + 6.0 + DENSITY_H + STATE_H,
+        lines: b.lines,
+    }
+}
+
+/// The heights' polygon from fraction `a` to `b` of the span, on `x0..x0+w`
+/// with its base at `base` (the area under the curve between them).
+fn area_between(hs: &[f64], a: f64, b: f64, x0: f64, w: f64, base: f64, h: f64) -> Vec<(f64, f64)> {
+    let last = (hs.len() - 1) as f64;
+    let at = |f: f64| {
+        let t = f.clamp(0.0, 1.0) * last;
+        let i = (t.floor() as usize).min(hs.len() - 2);
+        let k = t - i as f64;
+        hs[i] * (1.0 - k) + hs[i + 1] * k
+    };
+    let (a, b) = (a.clamp(0.0, 1.0), b.clamp(0.0, 1.0));
+    let y = |v: f64| base - v.clamp(0.0, 1.0) * h;
+    let mut pts = vec![(x0 + w * a, base), (x0 + w * a, y(at(a)))];
+    for (i, v) in hs.iter().enumerate() {
+        let f = i as f64 / last;
+        if f > a && f < b {
+            pts.push((x0 + w * f, y(*v)));
+        }
+    }
+    pts.push((x0 + w * b, y(at(b))));
+    pts.push((x0 + w * b, base));
+    pts
+}
+
 /// A mark on a node, at its top right corner in a small round badge.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NodeIcon {
@@ -680,6 +741,9 @@ pub struct DrawNode {
     /// A discrete node's states, one row each under the label (a boxed
     /// shape; size it with [`states_box`]), and the bars' colour.
     pub states: Option<(Vec<StateBar>, Rgb)>,
+    /// A continuous node's density under the label (a boxed shape; size it
+    /// with [`density_box`]), and its colour.
+    pub density: Option<(NodeDensity, Rgb)>,
     /// The box's (or diamond's) fill; `None` is the card colour. E.g. a
     /// node with evidence, shaded.
     pub fill: Option<Rgb>,
@@ -1379,6 +1443,8 @@ pub fn draw(
     let mut rings: Vec<(Rgb, Frame)> = Vec::new();
     let mut beliefs = Frame::default();
     let mut priors = Frame::default();
+    // a continuous node's density: its interval, the marked value, the text
+    let (mut dband, mut dmark, mut dtext) = (Frame::default(), Frame::default(), Frame::default());
     // shaped nodes, a layer per (shape, corner radius, outline)
     let mut shaped: Vec<((NodeShape, u64, Rgb), Frame)> = Vec::new();
     let (mut inside, mut inverse, mut above, mut glyphs, mut texts, mut beside) = (
@@ -1701,6 +1767,56 @@ pub fn draw(
                 base += STATE_H;
             }
         }
+        // a continuous node's density: the prior behind, the curve, the
+        // interval darker under it, the marked value across, the text under
+        if let Some((d, colour)) = nd
+            .density
+            .as_ref()
+            .filter(|(d, _)| d.heights.len() >= 3 && nd.shape.boxed())
+        {
+            let w = DENSITY_W.min(pn.w - 2.0 * BOX_PAD_X);
+            let x0 = pn.cx - w / 2.0;
+            // `base` is the next text baseline: the curve starts just under
+            // the label, the text line on the box's last row
+            let floor = base - 6.0 + DENSITY_H;
+            let g = format!("{id}\u{1f}d");
+            if let Some(hs) = d.prior.as_ref().filter(|h| h.len() >= 3) {
+                let last = (hs.len() - 1) as f64;
+                for (i, v) in hs.iter().enumerate() {
+                    priors.num("x", x0 + w * i as f64 / last);
+                    priors.num("y", floor - v.clamp(0.0, 1.0) * DENSITY_H);
+                    priors.txt("g", g.clone()).txt("col", hex(s.muted));
+                    priors.txt("lt", "dashed").txt("of", id.clone());
+                }
+            }
+            for (px, py) in area_between(&d.heights, 0.0, 1.0, x0, w, floor, DENSITY_H) {
+                beliefs.num("x", px).num("y", py).txt("g", g.clone());
+                beliefs.txt("fill", hex(*colour)).txt("of", id.clone());
+            }
+            if let Some((a, b)) = d.band.filter(|(a, b)| b > a) {
+                for (px, py) in area_between(&d.heights, a, b, x0, w, floor, DENSITY_H) {
+                    dband.num("x", px).num("y", py).txt("g", g.clone());
+                    dband.txt("fill", hex(*colour)).txt("of", id.clone());
+                }
+            }
+            if let Some(m) = d.marker.filter(|m| m.is_finite()) {
+                let mx = x0 + w * m.clamp(0.0, 1.0);
+                dmark
+                    .num("x0", mx - 0.75)
+                    .num("x1", mx + 0.75)
+                    .num("y0", floor - DENSITY_H - 2.0)
+                    .num("y1", floor + 1.0);
+                dmark.txt("fill", hex(s.heading)).txt("of", id.clone());
+            }
+            base = floor + 13.0;
+            if !d.text.is_empty() {
+                dtext
+                    .num("x", pn.cx)
+                    .num("y", mid_of_baseline(base, SMALL_PX));
+                dtext.txt("label", d.text.clone()).txt("of", id.clone());
+            }
+            base += STATE_H;
+        }
         // a table (an influence diagram's policy): the header, then a row
         // each; the first column left, the others right-aligned
         if let Some((t, colour)) = nd.table.as_ref().filter(|(t, _)| !t.rows.is_empty()) {
@@ -1912,6 +2028,26 @@ pub fn draw(
             .layer_svg_attrs(inert)
             .layer_svg_attr("class", class("node-belief"));
     }
+    if !dband.is_empty() {
+        plot = plot
+            .geom_polygon_with(GeomPolygon {
+                alpha: 0.5,
+                line_width: 0.0,
+                ..Default::default()
+            })
+            .layer_data(dband.take(h))
+            .layer_aes(
+                Aes::new()
+                    .x("x")
+                    .y("y")
+                    .group("g")
+                    .fill("fill")
+                    .group_wrap("of", "of"),
+            )
+            .decorative()
+            .layer_svg_attrs(inert)
+            .layer_svg_attr("class", class("node-density-band"));
+    }
     // everything below: dims / lights with its node (`data-of`), inert
     let of = |a: Aes| a.group_wrap("of", "of");
     if !accent.is_empty() {
@@ -1967,6 +2103,7 @@ pub fn draw(
         (stick, 0.9, "node-state-prior"),
         (tband, 0.14, "node-table-current"),
         (tmarkbg, 0.2, "node-table-mark"),
+        (dmark, 0.9, "node-density-mark"),
     ] {
         if f.is_empty() {
             continue;
@@ -2003,6 +2140,22 @@ pub fn draw(
             .layer_data(f.take(h))
             .layer_svg_attrs(inert)
             .layer_svg_attrs([("aria-hidden", "true"), ("class", &*class(cls))]);
+    }
+    if !dtext.is_empty() {
+        plot = plot
+            .geom_text_with(GeomText {
+                size: SMALL_PX,
+                color: s.muted,
+                hjust: 0.5,
+                ..Default::default()
+            })
+            .layer_aes(of(Aes::new().x("x").y("y").label("label")))
+            .layer_data(dtext.take(h))
+            .layer_svg_attrs(inert)
+            .layer_svg_attrs([
+                ("aria-hidden", "true"),
+                ("class", &*class("node-density-text")),
+            ]);
     }
     for (mut f, colour, face, hjust, cls) in [
         (thead_l, s.muted, FontFace::Plain, 0.0, "node-table-head"),
@@ -2391,6 +2544,102 @@ mod tests {
             .find(|r| r.contains("data-node=\"n0\""))
             .unwrap();
         assert!(plain.contains("gg-graph-node\""), "{plain}");
+    }
+
+    /// A continuous node's density in its box
+    /// (DataZooDE/anofox-visualization#1445): the curve over the prior, the
+    /// interval darker under it, the marked value, the text line.
+    #[test]
+    fn draws_a_density_in_a_box() {
+        let hs: Vec<f64> = (0..25)
+            .map(|i| (-0.5 * ((i as f64 - 12.0) / 3.0).powi(2)).exp())
+            .collect();
+        let prior: Vec<f64> = (0..25)
+            .map(|i| 0.4 * (-0.5 * ((i as f64 - 10.0) / 7.0).powi(2)).exp())
+            .collect();
+        let d = NodeDensity {
+            heights: hs,
+            prior: Some(prior),
+            band: Some((0.3, 0.7)),
+            marker: Some(0.6),
+            text: "12.3 (10.1–14.5)".into(),
+        };
+        let b = density_box("Wait time", None, None, &d.text);
+        let plain = node_box("Wait time", None, None, false);
+        assert_eq!(b.h, plain.h + 6.0 + DENSITY_H + STATE_H);
+        assert!(b.w >= DENSITY_W + 2.0 * BOX_PAD_X);
+        let gnodes = [GraphNode {
+            w: b.w,
+            h: b.h,
+            ..Default::default()
+        }];
+        let l = layered(&gnodes, &[], &LayeredParams::default());
+        let nodes = [DrawNode {
+            id: "wait".into(),
+            shape: NodeShape::Rect,
+            lines: b.lines.clone(),
+            stroke: (60, 60, 60),
+            tooltip: "Wait time".into(),
+            attrs: vec![("node".to_string(), Some("wait".to_string()))],
+            density: Some((d, (37, 99, 235))),
+            ..Default::default()
+        }];
+        let svg = draw(
+            &l,
+            &[],
+            &[],
+            &nodes,
+            &[],
+            &GraphStyle::default(),
+            crate::theme::presets::theme_void(),
+        )
+        .render_svg_native_at(0.0, 0.0, l.w.ceil() as u32, l.h.ceil() as u32)
+        .unwrap();
+        for c in [
+            "gg-graph-node-belief",
+            "gg-graph-node-prior",
+            "gg-graph-node-density-band",
+            "gg-graph-node-density-mark",
+            "gg-graph-node-density-text",
+        ] {
+            assert!(svg.contains(c), "{c}");
+        }
+        assert!(svg.contains(">12.3 (10.1–14.5)<"), "{svg}");
+        // the curve stays inside the box
+        let pn = &l.nodes[0];
+        let (top, bottom) = (pn.cy - pn.h / 2.0, pn.cy + pn.h / 2.0);
+        let poly = svg
+            .split("<polygon")
+            .find(|p| p.contains("node-belief"))
+            .unwrap();
+        let pts = poly
+            .split("points=\"")
+            .nth(1)
+            .unwrap()
+            .split('"')
+            .next()
+            .unwrap();
+        for xy in pts.split_whitespace() {
+            let y: f64 = xy.split(',').nth(1).unwrap().parse().unwrap();
+            assert!(y >= top && y <= bottom, "{y} outside {top}..{bottom}");
+        }
+        // no density on a shaped node (a circle): nothing drawn
+        let round = [DrawNode {
+            shape: NodeShape::Circle,
+            ..nodes[0].clone()
+        }];
+        let svg = draw(
+            &l,
+            &[],
+            &[],
+            &round,
+            &[],
+            &GraphStyle::default(),
+            crate::theme::presets::theme_void(),
+        )
+        .render_svg_native_at(0.0, 0.0, l.w.ceil() as u32, l.h.ceil() as u32)
+        .unwrap();
+        assert!(!svg.contains("gg-graph-node-density-band"));
     }
 
     /// An influence diagram's policy as a table in the decision's box

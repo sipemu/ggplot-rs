@@ -5,6 +5,17 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.68.0] — 2026-12-03
+
+### Added
+- `graph::NodeDensity` and `DrawNode::density`
+  (DataZooDE/anofox-visualization#1445): a continuous node's belief in its
+  box, under the label (a Bayesian network's Gaussian or mixture node). The
+  density is a filled curve, with the prior as a dashed outline behind it.
+  An interval (e.g. 90 %) is drawn darker under the curve, a value (e.g. the
+  observed one) is marked across it, and a line of text goes under it. Size
+  the box with `graph::density_box`.
+
 ## [0.67.1] — 2026-11-26
 
 ### Fixed
