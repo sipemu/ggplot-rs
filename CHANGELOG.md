@@ -5,6 +5,13 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.70.1] — 2026-12-03
+
+### Fixed
+- A hatched fill (`na_pattern` stripes) at a raster scale (#527): the stripes
+  scale with the chart, so a PNG at 600 dpi has the same hatching as one at
+  300 dpi. Before, the stripes stayed 4 px wide.
+
 ## [0.70.0] — 2026-12-03
 
 ### Added
