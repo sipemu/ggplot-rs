@@ -6,6 +6,13 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- `geom_dag` belief bars (#525, slice 2): `GeomDag::nodes(table)` (spec/CLI
+  `params.nodes`, columns `id`, `state`, `value`, optional `ref`) lists each
+  node's states in its box, Netica / GeNIe style: the state's name, a bar for
+  its share of the node's values, the share as a percentage, and the `ref`
+  share (e.g. a prior next to an updated belief) as a faint bar with a tick
+  behind it. A node only the table names is drawn on its own. The gallery's
+  `dag` shows the "asia" network after a positive x-ray.
 - `geom_dag` (#525, slice 1; spec/CLI geom `dag`): a directed acyclic graph
   from an edge list (`from` → `to`), for causal diagrams and Bayesian
   networks. Nodes are boxes sized to their name, laid out in layers by

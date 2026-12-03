@@ -6,6 +6,10 @@
 //! ranks, barycenter crossing reduction, edges through dummy points), top to
 //! bottom or left to right.
 //!
+//! With a nodes table (`GeomDag::nodes`: `id`, `state`, `value`, optional
+//! `ref`), a node's box also holds one row per state (Netica / GeNIe belief
+//! bars), and a node only the table names is drawn on its own.
+//!
 //! Output, in the layout's units (px at size 1, y up): one row per node
 //! (`part = "node"`, centre `x`/`y`, box `width`/`height`, `node`, `layer`),
 //! then one row per edge point (`part = "edge"`, `x`/`y`, `edge` = the
@@ -28,10 +32,96 @@ const PAD_X: f64 = 10.0;
 const BOX_H: f64 = 30.0;
 const MIN_W: f64 = 36.0;
 
+/// A state row's text size, height, bar length, the room for its
+/// probability ("100%"), the gap around the bar and the widest state name
+/// (px), and the header (the node's name) above the rows.
+pub(crate) const STATE_PX: f64 = 11.0;
+pub(crate) const STATE_H: f64 = 15.0;
+pub(crate) const STATE_BAR_W: f64 = 64.0;
+pub(crate) const STATE_TEXT_W: f64 = 30.0;
+pub(crate) const STATE_GAP: f64 = 6.0;
+pub(crate) const STATE_NAME_MAX: f64 = 84.0;
+pub(crate) const HEADER_H: f64 = 26.0;
+const ROWS_PAD: f64 = 6.0;
+pub(crate) const DAG_PAD_X: f64 = PAD_X;
+
+/// One state of a node: its share of the node's values, and of its
+/// reference values (e.g. a prior) when the table has a `ref` column.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Belief {
+    pub state: String,
+    pub p: f64,
+    pub reference: Option<f64>,
+}
+
+/// The states per node id of a nodes table (`id`, `state`, `value`,
+/// optional `ref`), in the order they first appear; each node's values (and
+/// references) normalised to sum to 1. Rows without an id or state, or with
+/// a value that is missing, negative or not finite, are skipped.
+pub fn beliefs(nodes: &DataFrame) -> indexmap::IndexMap<String, Vec<Belief>> {
+    let mut out: indexmap::IndexMap<String, Vec<Belief>> = indexmap::IndexMap::new();
+    let (Some(id), Some(state), Some(value)) = (
+        nodes.column("id"),
+        nodes.column("state"),
+        nodes.column("value"),
+    ) else {
+        return out;
+    };
+    let refs = nodes.column("ref");
+    let ok = |v: &Value| v.as_f64().filter(|x| x.is_finite() && *x >= 0.0);
+    for i in 0..nodes.nrows() {
+        if id[i].is_na() || state[i].is_na() {
+            continue;
+        }
+        let Some(p) = ok(&value[i]) else {
+            continue;
+        };
+        out.entry(id[i].key_str().into_owned())
+            .or_default()
+            .push(Belief {
+                state: state[i].key_str().into_owned(),
+                p,
+                reference: refs.and_then(|r| ok(&r[i])),
+            });
+    }
+    for rows in out.values_mut() {
+        let sum: f64 = rows.iter().map(|r| r.p).sum();
+        let rsum: f64 = rows.iter().filter_map(|r| r.reference).sum();
+        for r in rows.iter_mut() {
+            r.p = if sum > 0.0 { r.p / sum } else { 0.0 };
+            r.reference = r.reference.map(|q| if rsum > 0.0 { q / rsum } else { 0.0 });
+        }
+    }
+    out
+}
+
+/// The width (px) of a node's state-name column.
+pub(crate) fn state_names_w(rows: &[Belief]) -> f64 {
+    rows.iter()
+        .map(|r| crate::graph::text_w(&r.state, STATE_PX, false))
+        .fold(0.0, f64::max)
+        .min(STATE_NAME_MAX)
+}
+
+/// A node box's size (px) for its label and its state rows.
+pub(crate) fn belief_box(label: &str, rows: &[Belief]) -> (f64, f64) {
+    let (w, h) = dag_box(label);
+    if rows.is_empty() {
+        return (w, h);
+    }
+    let row_w = 2.0 * PAD_X + state_names_w(rows) + 2.0 * STATE_GAP + STATE_BAR_W + STATE_TEXT_W;
+    (
+        w.max(row_w),
+        HEADER_H + STATE_H * rows.len() as f64 + ROWS_PAD,
+    )
+}
+
 /// Layered DAG layout stat behind [`GeomDag`](crate::geom::dag::GeomDag).
 #[derive(Clone, Debug)]
 pub struct StatDag {
     pub direction: Direction,
+    /// Each node's states ([`beliefs`]): its box grows a row per state.
+    pub beliefs: indexmap::IndexMap<String, Vec<Belief>>,
 }
 
 impl Default for StatDag {
@@ -39,6 +129,7 @@ impl Default for StatDag {
     fn default() -> Self {
         StatDag {
             direction: Direction::TopBottom,
+            beliefs: Default::default(),
         }
     }
 }
@@ -117,6 +208,10 @@ impl Stat for StatDag {
                 }
             }
         }
+        // nodes only the nodes table names stand on their own
+        for name in self.beliefs.keys() {
+            id(&Value::Str(name.clone()));
+        }
         let n = names.len();
         if n == 0 {
             return DataFrame::new();
@@ -134,7 +229,8 @@ impl Stat for StatDag {
         let gnodes: Vec<GraphNode> = names
             .iter()
             .map(|name| {
-                let (w, h) = dag_box(name);
+                let rows = self.beliefs.get(name).map(Vec::as_slice).unwrap_or(&[]);
+                let (w, h) = belief_box(name, rows);
                 GraphNode {
                     w,
                     h,
@@ -277,6 +373,7 @@ mod tests {
         ]);
         let out = StatDag {
             direction: Direction::TopBottom,
+            ..Default::default()
         }
         .compute_group(&d, &ScaleSet::new());
         let nodes = node_rows(&out);
@@ -303,10 +400,58 @@ mod tests {
         let d = edges(&[("a", "b"), ("b", "c")]);
         let out = StatDag {
             direction: Direction::LeftRight,
+            ..Default::default()
         }
         .compute_group(&d, &ScaleSet::new());
         let nodes = node_rows(&out);
         assert!(nodes["a"].0 < nodes["b"].0 && nodes["b"].0 < nodes["c"].0);
+    }
+
+    #[test]
+    fn beliefs_are_normalised_and_size_the_box() {
+        let mut t = DataFrame::new();
+        let s = |v: &[&str]| v.iter().map(|x| Value::Str(x.to_string())).collect();
+        t.add_column("id".into(), s(&["rain", "rain", "sun", "sun", "sun"]));
+        t.add_column("state".into(), s(&["yes", "no", "a", "b", "c"]));
+        t.add_column(
+            "value".into(),
+            [30.0, 70.0, 1.0, 1.0, f64::NAN]
+                .into_iter()
+                .map(Value::Float)
+                .collect(),
+        );
+        t.add_column(
+            "ref".into(),
+            vec![
+                Value::Float(1.0),
+                Value::Float(3.0),
+                Value::Na,
+                Value::Na,
+                Value::Na,
+            ],
+        );
+        let b = beliefs(&t);
+        assert_eq!(b.keys().collect::<Vec<_>>(), ["rain", "sun"]);
+        assert_eq!(b["rain"][0].p, 0.3);
+        assert_eq!(b["rain"][1].reference, Some(0.75));
+        assert_eq!(b["sun"].len(), 2, "the NaN row is skipped");
+        assert_eq!(b["sun"][0].p, 0.5);
+
+        let out = StatDag {
+            beliefs: b,
+            ..Default::default()
+        }
+        .compute_group(&edges(&[("rain", "wet")]), &ScaleSet::new());
+        let nodes = node_rows(&out);
+        assert_eq!(nodes.len(), 3, "sun, only in the nodes table, is drawn too");
+        let height = |name: &str| {
+            let i = (0..out.nrows())
+                .find(|&i| out.column("node").unwrap()[i].key_str() == name)
+                .unwrap();
+            out.column("height").unwrap()[i].as_f64().unwrap()
+        };
+        assert_eq!(height("rain"), HEADER_H + 2.0 * STATE_H + ROWS_PAD);
+        assert_eq!(height("wet"), BOX_H);
     }
 
     #[test]

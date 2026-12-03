@@ -2,6 +2,12 @@
 //! layers by [`StatDag`] (top to bottom by default); nodes as rounded boxes
 //! with their name, edges as lines (through bends for edges that skip a
 //! layer) with an arrowhead at the child. A cycle is an error naming it.
+//!
+//! With a nodes table ([`GeomDag::nodes`]), a node's box lists its states
+//! under its name (Netica / GeNIe belief bars): each state's name, a bar for
+//! its share and the share as a percentage, and a reference value (e.g. a
+//! prior next to an updated belief) as a faint bar behind with a tick where
+//! it ends.
 
 use crate::aes::Aesthetic;
 use crate::coord::Coord;
@@ -14,7 +20,10 @@ use crate::render::backend::{
 };
 use crate::render::RenderError;
 use crate::scale::ScaleSet;
-use crate::stat::dag::{StatDag, DAG_LABEL_PX};
+use crate::stat::dag::{
+    beliefs, state_names_w, Belief, StatDag, DAG_LABEL_PX, DAG_PAD_X, HEADER_H, STATE_BAR_W,
+    STATE_GAP, STATE_H, STATE_PX, STATE_TEXT_W,
+};
 use crate::stat::Stat;
 use crate::theme::Theme;
 
@@ -32,6 +41,13 @@ pub struct GeomDag {
     /// Edge width (px).
     pub edge_width: f64,
     pub label_color: (u8, u8, u8),
+    /// The nodes table: `id` (a node's name), `state`, `value` and
+    /// optionally `ref`, one row per state. Each node's values are shown as
+    /// shares (normalised to sum to 1), as are its references.
+    pub nodes: Option<DataFrame>,
+    /// A belief bar's colour; the reference bar and the percentages are
+    /// drawn in `stroke`.
+    pub bar_color: (u8, u8, u8),
 }
 
 impl Default for GeomDag {
@@ -43,6 +59,8 @@ impl Default for GeomDag {
             edge_color: (75, 85, 99),
             edge_width: 1.3,
             label_color: (17, 24, 39),
+            nodes: None,
+            bar_color: (37, 99, 235),
         }
     }
 }
@@ -52,6 +70,25 @@ impl GeomDag {
     pub fn left_right(mut self) -> Self {
         self.direction = Direction::LeftRight;
         self
+    }
+
+    /// Belief bars from a nodes table (see [`GeomDag::nodes`]).
+    pub fn nodes(mut self, nodes: impl crate::data::GGData) -> Self {
+        self.nodes = Some(nodes.into_dataframe());
+        self
+    }
+
+    fn beliefs(&self) -> indexmap::IndexMap<String, Vec<Belief>> {
+        self.nodes.as_ref().map(beliefs).unwrap_or_default()
+    }
+}
+
+/// A share as the row's text: `36%`, `<1%` for a small non-zero share.
+fn percent(p: f64) -> String {
+    if p > 0.0 && p < 0.005 {
+        "<1%".to_string()
+    } else {
+        format!("{:.0}%", p * 100.0)
     }
 }
 
@@ -168,6 +205,17 @@ impl Geom for GeomDag {
         }
 
         let family = super::resolve_font_family("", theme);
+        let text = |size: f64, color, anchor, face| TextStyle {
+            color,
+            size,
+            anchor,
+            angle: 0.0,
+            family: family.clone(),
+            face,
+            bg_colour: None,
+            bg_r: 0.0,
+        };
+        let states = self.beliefs();
         for i in (0..data.nrows()).filter(|&i| is(i, "node")) {
             let (Some(x), Some(y), Some(w), Some(h)) = (
                 xc[i].as_f64(),
@@ -179,9 +227,19 @@ impl Geom for GeomDag {
             };
             let (a, b) = (px(x - w / 2.0, y + h / 2.0), px(x + w / 2.0, y - h / 2.0));
             let name = super::tip_value(&node[i]);
+            let rows = states.get(&name).map(Vec::as_slice).unwrap_or(&[]);
+            let tip = if rows.is_empty() {
+                name.clone()
+            } else {
+                let parts: Vec<String> = rows
+                    .iter()
+                    .map(|r| format!("{} {}", r.state, percent(r.p)))
+                    .collect();
+                format!("{name}: {}", parts.join(", "))
+            };
             super::set_mark(
                 backend,
-                Some(name.clone()),
+                Some(tip),
                 Some(name.clone()),
                 Some(name.clone()),
                 None,
@@ -199,20 +257,97 @@ impl Geom for GeomDag {
                 },
             )?;
             let c = px(x, y);
+            let (left, top) = (a.0.min(b.0), a.1.min(b.1));
+            // the name: centred in a plain box, in the header above states
+            let name_y = if rows.is_empty() {
+                c.1
+            } else {
+                top + HEADER_H / 2.0 * k
+            };
             backend.draw_text(
                 &name,
-                (c.0, c.1 + 0.36 * DAG_LABEL_PX * k),
-                &TextStyle {
-                    color: self.label_color,
-                    size: DAG_LABEL_PX * k,
-                    anchor: TextAnchor::Middle,
-                    angle: 0.0,
-                    family: family.clone(),
-                    face: FontFace::Bold,
-                    bg_colour: None,
-                    bg_r: 0.0,
+                (c.0, name_y + 0.36 * DAG_LABEL_PX * k),
+                &text(
+                    DAG_LABEL_PX * k,
+                    self.label_color,
+                    TextAnchor::Middle,
+                    FontFace::Bold,
+                ),
+            )?;
+            if rows.is_empty() {
+                continue;
+            }
+            let rule = top + (HEADER_H - 2.0) * k;
+            backend.draw_line(
+                &[(left + 1.0, rule), (a.0.max(b.0) - 1.0, rule)],
+                &LineStyle {
+                    color: self.stroke,
+                    alpha: 0.35,
+                    width: 0.8 * k,
+                    linetype: Linetype::Solid,
+                    ..Default::default()
                 },
             )?;
+            // a row: name, the reference's faint bar and tick, the bar, the share
+            let names = state_names_w(rows);
+            let bx = left + (DAG_PAD_X + names + STATE_GAP) * k;
+            let bw = ((w - 2.0 * DAG_PAD_X - names - 2.0 * STATE_GAP - STATE_TEXT_W)
+                .clamp(16.0, STATE_BAR_W))
+                * k;
+            for (j, r) in rows.iter().enumerate() {
+                let cy = top + (HEADER_H + STATE_H * (j as f64 + 0.5)) * k;
+                let base = cy + 0.36 * STATE_PX * k;
+                backend.draw_text(
+                    &r.state,
+                    (left + DAG_PAD_X * k, base),
+                    &text(
+                        STATE_PX * k,
+                        self.label_color,
+                        TextAnchor::Start,
+                        FontFace::Plain,
+                    ),
+                )?;
+                if let Some(q) = r.reference {
+                    let end = bx + bw * q.clamp(0.0, 1.0);
+                    let faint = RectStyle {
+                        fill: Some(self.stroke),
+                        stroke: None,
+                        stroke_width: 0.0,
+                        alpha: 0.25,
+                        ..Default::default()
+                    };
+                    backend.draw_rect((bx, cy - 5.0 * k), (end, cy + 5.0 * k), &faint)?;
+                    backend.draw_rect(
+                        (end - 0.75 * k, cy - 6.0 * k),
+                        (end + 0.75 * k, cy + 6.0 * k),
+                        &RectStyle {
+                            alpha: 0.9,
+                            ..faint
+                        },
+                    )?;
+                }
+                backend.draw_rect(
+                    (bx, cy - 3.5 * k),
+                    (bx + bw * r.p.clamp(0.0, 1.0), cy + 3.5 * k),
+                    &RectStyle {
+                        fill: Some(self.bar_color),
+                        stroke: None,
+                        stroke_width: 0.0,
+                        alpha: 1.0,
+                        ..Default::default()
+                    },
+                )?;
+                backend.draw_text(
+                    &percent(r.p),
+                    (bx + bw + STATE_GAP * k, base),
+                    &text(
+                        STATE_PX * k,
+                        self.stroke,
+                        TextAnchor::Start,
+                        FontFace::Plain,
+                    ),
+                )?;
+            }
         }
         super::clear_mark(backend);
         Ok(())
@@ -225,6 +360,7 @@ impl Geom for GeomDag {
     fn default_stat(&self) -> Box<dyn Stat> {
         Box::new(StatDag {
             direction: self.direction,
+            beliefs: self.beliefs(),
         })
     }
 
