@@ -219,7 +219,9 @@ pub trait Geom: Send + Sync {
         Some(match self.name() {
             "point" | "jitter" | "count" | "qq" | "sf_point" => K::Point,
             "line" | "path" | "step" | "freqpoly" | "qq_line" | "segment" | "curve" | "spoke"
-            | "errorbar" | "errorbarh" | "hline" | "density_2d" | "contour" | "rug" => K::Path,
+            | "errorbar" | "errorbarh" | "hline" | "density_2d" | "contour" | "rug" | "dag" => {
+                K::Path
+            }
             "smooth" => K::Smooth,
             "boxplot" => K::Boxplot,
             "crossbar" => K::Crossbar,

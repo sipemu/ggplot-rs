@@ -3,6 +3,10 @@
 //! with their name, edges as lines (through bends for edges that skip a
 //! layer) with an arrowhead at the child. A cycle is an error naming it.
 //!
+//! Mapped `color`, `linetype`, `linewidth` and `alpha` style each edge
+//! through their scales (with a legend), e.g. a learned graph against a
+//! reference: `color` and `linetype` by a status column.
+//!
 //! A mapped `highlight` draws the edges it flags (e.g. a back-door path) bold
 //! in `highlight_color`, the others faded; [`GeomDag::marked`] nodes (e.g.
 //! an adjustment set) get a second outline in that colour.
@@ -205,11 +209,32 @@ impl Geom for GeomDag {
         // with a highlight, the other edges fade and the path goes on top
         let any_lit = drawn.iter().any(|d| d.2);
         drawn.sort_by_key(|d| d.2);
+        let (color_col, linetype_col, linewidth_col, alpha_col) = (
+            data.column("color"),
+            data.column("linetype"),
+            data.column("linewidth"),
+            data.column("alpha"),
+        );
         for (pts, start, lit) in drawn {
+            // the edge's own style (mapped aesthetics), then the highlight
+            let base = color_col
+                .and_then(|c| scales.map_color(&Aesthetic::Color, &c[start]))
+                .unwrap_or(self.edge_color);
+            let linetype = linetype_col
+                .and_then(|c| scales.map_linetype(&c[start]))
+                .unwrap_or(Linetype::Solid);
+            let w = linewidth_col
+                .and_then(|c| scales.map_linewidth(&c[start]))
+                .unwrap_or(self.edge_width)
+                * k;
+            let a = alpha_col
+                .and_then(|c| scales.map_alpha(&c[start]).or_else(|| c[start].as_f64()))
+                .filter(|a| a.is_finite())
+                .unwrap_or(1.0);
             let (color, alpha, width) = match (lit, any_lit) {
-                (true, _) => (self.highlight_color, 1.0, 2.0 * self.edge_width * k),
-                (false, true) => (self.edge_color, 0.3, self.edge_width * k),
-                (false, false) => (self.edge_color, 1.0, self.edge_width * k),
+                (true, _) => (self.highlight_color, a, 2.0 * w),
+                (false, true) => (base, 0.3 * a, w),
+                (false, false) => (base, a, w),
             };
             let head = arrow()
                 .kind(ArrowType::Closed)
@@ -228,7 +253,7 @@ impl Geom for GeomDag {
                     color,
                     alpha,
                     width,
-                    linetype: Linetype::Solid,
+                    linetype,
                     ..Default::default()
                 },
             )?;

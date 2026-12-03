@@ -2240,6 +2240,25 @@ mod tests {
     }
 
     #[test]
+    fn dag_edges_styled_by_status_with_a_legend() {
+        let svg = render(
+            r##"{ "data": { "a": ["x", "y", "x"], "b": ["y", "z", "z"],
+                            "status": ["match", "extra", "missing"] },
+                  "aes": { "from": "a", "to": "b", "color": "status", "linetype": "status" },
+                  "layers": [{ "geom": "dag" }] }"##,
+        )
+        .unwrap();
+        for s in ["match", "extra", "missing"] {
+            assert!(svg.contains(&format!(">{s}<")), "legend entry {s}");
+        }
+        assert!(!svg.contains(">NA<"), "node rows don't reach the legend");
+        assert!(
+            svg.contains("stroke-dasharray"),
+            "a mapped linetype dashes an edge"
+        );
+    }
+
+    #[test]
     fn dag_highlight_and_marked() {
         let svg = render(
             r##"{ "data": { "a": ["z", "z", "x"], "b": ["x", "y", "y"], "h": [true, true, false] },

@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- `geom_dag` edge aesthetics (#525, slice 4): mapped `color`, `linetype`,
+  `linewidth` and `alpha` style each edge through their scales, with a
+  legend (a line key), e.g. a learned graph against a reference by a status
+  column (`match`, `extra`, `missing`, `reversed`). Gallery `dag_diff`.
 - `geom_dag` highlights (#525, slice 3): a `highlight` aesthetic (any
   truthy value: true, a non-zero number, text but `""`/`false`/`no`/`0`)
   draws the edges it flags bold in `GeomDag::highlight_color` (amber) and

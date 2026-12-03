@@ -10,6 +10,10 @@
 //! `ref`), a node's box also holds one row per state (Netica / GeNIe belief
 //! bars), and a node only the table names is drawn on its own.
 //!
+//! Mapped `color`, `linetype`, `linewidth` and `alpha` style an edge (from
+//! its first row), e.g. a learned graph's edges by their status against a
+//! reference (`match`, `extra`, `missing`, `reversed`).
+//!
 //! A mapped `highlight` marks an edge as on a highlighted path (any of its
 //! rows truthy, see [`truthy`]).
 //!
@@ -178,6 +182,9 @@ pub(crate) fn find_cycle(n: usize, edges: &[(usize, usize)]) -> Option<Vec<usize
     None
 }
 
+/// The edge aesthetics carried to the geom, an edge's from its first row.
+const STYLE: [&str; 4] = ["color", "linetype", "linewidth", "alpha"];
+
 /// A highlight flag: true, a non-zero number, or any text but `""`, `false`,
 /// `no`, `0` (in any case); missing is false.
 pub fn truthy(v: &Value) -> bool {
@@ -221,15 +228,16 @@ impl Stat for StatDag {
             }))
         };
         let flag = data.column("highlight");
-        // edge → on a highlighted path
-        let mut pairs: indexmap::IndexMap<(usize, usize), bool> = indexmap::IndexMap::new();
+        // edge → (on a highlighted path, its first row)
+        let mut pairs: indexmap::IndexMap<(usize, usize), (bool, usize)> =
+            indexmap::IndexMap::new();
         for i in 0..data.nrows() {
             // both ends get a node, even on a self-loop
             let (a, b) = (id(&from[i]), id(&to[i]));
             if let (Some(a), Some(b)) = (a, b) {
                 if a != b {
                     let on = flag.is_some_and(|f| truthy(&f[i]));
-                    *pairs.entry((a, b)).or_insert(false) |= on;
+                    pairs.entry((a, b)).or_insert((false, i)).0 |= on;
                 }
             }
         }
@@ -241,7 +249,8 @@ impl Stat for StatDag {
         if n == 0 {
             return DataFrame::new();
         }
-        let lit: Vec<bool> = pairs.values().copied().collect();
+        let lit: Vec<bool> = pairs.values().map(|v| v.0).collect();
+        let first: Vec<usize> = pairs.values().map(|v| v.1).collect();
         let edges: Vec<(usize, usize)> = pairs.into_keys().collect();
         let cycle = find_cycle(n, &edges)
             .map(|c| {
@@ -341,6 +350,18 @@ impl Stat for StatDag {
         let rows = cols[0].1.len();
         let mut out = DataFrame::new();
         for (c, v) in cols {
+            out.add_column(c.into(), v);
+        }
+        // an edge's style aesthetics, from its first row; node rows repeat
+        // the first edge's value, so they add no level (no `NA` in a legend)
+        for c in STYLE {
+            let (Some(col), Some(&f0)) = (data.column(c), first.first()) else {
+                continue;
+            };
+            let mut v = vec![col[f0].clone(); layout.nodes.len()];
+            for (e, pts) in layout.edges.iter().enumerate() {
+                v.extend(std::iter::repeat_n(col[first[e]].clone(), pts.len()));
+            }
             out.add_column(c.into(), v);
         }
         for (c, v) in [
@@ -523,6 +544,27 @@ mod tests {
         let pair = |a: &str, b: &str| (a.to_string(), b.to_string());
         // z → x: one of its two rows is highlighted
         assert_eq!(lit, [pair("z", "x"), pair("z", "y")].into_iter().collect());
+    }
+
+    #[test]
+    fn edge_style_comes_from_its_first_row() {
+        let mut d = edges(&[("a", "b"), ("b", "c"), ("a", "b")]);
+        let s = |v: &[&str]| v.iter().map(|x| Value::Str(x.to_string())).collect();
+        d.add_column("color".into(), s(&["match", "extra", "missing"]));
+        let out = StatDag::default().compute_group(&d, &ScaleSet::new());
+        let (part, to, color) = (
+            out.column("part").unwrap(),
+            out.column("to").unwrap(),
+            out.column("color").unwrap(),
+        );
+        for i in 0..out.nrows() {
+            let want = match (part[i].key_str().as_ref(), to[i].key_str().as_ref()) {
+                ("node", _) | (_, "b") => "match",
+                _ => "extra",
+            };
+            assert_eq!(want, color[i].key_str());
+        }
+        assert!(out.column("linetype").is_none(), "unmapped: not added");
     }
 
     #[test]
