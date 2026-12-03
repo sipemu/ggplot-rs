@@ -958,6 +958,105 @@ mod tests {
 
     // #206: pattern fills ("raster stripes" on this backend).
 
+    /// #527: at scale 2 every primitive lands at twice its coordinates, its
+    /// sizes doubled; the areas stay in layout units.
+    #[test]
+    fn a_scaled_canvas_draws_every_primitive_at_k_times() {
+        let area = Rect {
+            x: 0.0,
+            y: 0.0,
+            width: 50.0,
+            height: 50.0,
+        };
+        let mut b = PixelBackend::with_scale(50.0, 50.0, area.clone(), 2.0);
+        assert_eq!(b.dimensions(), (100, 100));
+        assert_eq!((b.total_area().width, b.plot_area().width), (50.0, 50.0));
+        let fill = |c| RectStyle {
+            fill: Some(c),
+            stroke: None,
+            ..RectStyle::default()
+        };
+        let red = (200, 0, 0);
+        // a rect at layout (5,5)-(10,10): pixels 10..20
+        b.draw_rect((5.0, 5.0), (10.0, 10.0), &fill(red)).unwrap();
+        // a polygon and rings at layout x 20..25
+        b.draw_polygon(
+            &[(20.0, 5.0), (25.0, 5.0), (25.0, 10.0), (20.0, 10.0)],
+            &fill(red),
+        )
+        .unwrap();
+        b.draw_polygon_rings(
+            &[vec![(30.0, 5.0), (35.0, 5.0), (35.0, 10.0), (30.0, 10.0)]],
+            &fill(red),
+        )
+        .unwrap();
+        // patterns
+        b.draw_rect_pattern((5.0, 20.0), (10.0, 25.0), &stripe(), &fill(red))
+            .unwrap();
+        b.draw_polygon_pattern(
+            &[(20.0, 20.0), (25.0, 20.0), (25.0, 25.0), (20.0, 25.0)],
+            &stripe(),
+            &fill(red),
+        )
+        .unwrap();
+        b.draw_polygon_rings_pattern(
+            &[vec![(30.0, 20.0), (35.0, 20.0), (35.0, 25.0), (30.0, 25.0)]],
+            &stripe(),
+            &fill(red),
+        )
+        .unwrap();
+        // a circle of radius 2 at (45, 7): 4 px from the centre at (90, 14)
+        b.draw_circle(
+            (45.0, 7.0),
+            2.0,
+            &PointStyle {
+                color: red,
+                ..PointStyle::default()
+            },
+        )
+        .unwrap();
+        // a 1-unit line: 2 px wide
+        b.draw_line(
+            &[(5.0, 40.0), (45.0, 40.0)],
+            &LineStyle {
+                color: red,
+                width: 1.0,
+                ..LineStyle::default()
+            },
+        )
+        .unwrap();
+        // text: drawn, at twice the size
+        b.draw_text(
+            "W",
+            (40.0, 30.0),
+            &TextStyle {
+                color: red,
+                size: 8.0,
+                ..TextStyle::default()
+            },
+        )
+        .unwrap();
+        let w = b.width;
+        let buf = b.into_rgba();
+        let at = |x, y| pixel(&buf, w, x, y);
+        for (x, y) in [(15, 15), (45, 15), (65, 15), (90, 14), (50, 79), (50, 80)] {
+            assert_ne!(at(x, y), (255, 255, 255), "({x}, {y}) should be drawn");
+        }
+        for (x, y) in [(7, 7), (22, 15), (95, 14), (50, 84)] {
+            assert_eq!(at(x, y), (255, 255, 255), "({x}, {y}) should stay blank");
+        }
+        // the patterns filled their doubled areas (both colours inside)
+        for x0 in [10, 40, 60] {
+            let row: Vec<_> = (x0..x0 + 10).map(|x| at(x, 45)).collect();
+            assert!(row.iter().all(|p| *p != (255, 255, 255)), "pattern at {x0}");
+        }
+        let ink = (70..100)
+            .flat_map(|x| (50..75).map(move |y| (x, y)))
+            .filter(|&(x, y)| at(x, y) != (255, 255, 255))
+            .count();
+        assert!(ink > 20, "the text drew ({ink} px)");
+    }
+
     fn stripe() -> FillPattern {
         FillPattern::Stripe {
             fg: (10, 20, 30),

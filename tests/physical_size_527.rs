@@ -48,6 +48,7 @@ fn an_svg_carries_its_physical_size_and_text_in_points() {
         .is_err());
 }
 
+#[cfg(feature = "plotters")]
 /// The PNG's size and its share of non-white pixels.
 fn png_ink(png: &[u8]) -> ((u32, u32), f64) {
     let img = image::load_from_memory(png).unwrap().to_rgba8();
@@ -61,6 +62,7 @@ fn png_ink(png: &[u8]) -> ((u32, u32), f64) {
     )
 }
 
+#[cfg(feature = "plotters")]
 #[test]
 fn doubling_the_dpi_doubles_the_pixels_and_keeps_the_picture() {
     let (d300, ink300) = png_ink(&plot().render_png_sized(&report()).unwrap());
@@ -79,6 +81,7 @@ fn doubling_the_dpi_doubles_the_pixels_and_keeps_the_picture() {
     assert!(ink_px < ink300 * 0.6, "{ink_px} vs {ink300}");
 }
 
+#[cfg(feature = "plotters")]
 #[test]
 fn ggsave_writes_physical_sizes() {
     let dir = std::env::temp_dir().join(format!("ggplot-rs-527-{}", std::process::id()));
