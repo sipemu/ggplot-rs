@@ -6,6 +6,12 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- `geom_dag` highlights (#525, slice 3): a `highlight` aesthetic (any
+  truthy value: true, a non-zero number, text but `""`/`false`/`no`/`0`)
+  draws the edges it flags bold in `GeomDag::highlight_color` (amber) and
+  fades the rest, e.g. a back-door path; `GeomDag::marked(nodes)` (spec/CLI
+  `params.marked`) rings a node set, e.g. an adjustment set. Gallery
+  `dag_paths`.
 - `geom_dag` belief bars (#525, slice 2): `GeomDag::nodes(table)` (spec/CLI
   `params.nodes`, columns `id`, `state`, `value`, optional `ref`) lists each
   node's states in its box, Netica / GeNIe style: the state's name, a bar for

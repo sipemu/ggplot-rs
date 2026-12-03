@@ -27,7 +27,7 @@ export type Data = Record<string, Column>;
 export type Aesthetic =
   | "x" | "y" | "color" | "colour" | "fill" | "size" | "shape" | "alpha" | "group"
   | "linetype" | "linewidth" | "label" | "weight" | "xmin" | "xmax" | "ymin" | "ymax"
-  | "xend" | "yend" | "angle" | "radius" | "tooltip" | "from" | "to" | "subgroup"
+  | "xend" | "yend" | "angle" | "radius" | "tooltip" | "from" | "to" | "subgroup" | "highlight"
   | "open" | "high" | "low" | "close" | "lower" | "middle" | "upper" | "fontface" | "class" | "key";
 /** Aesthetic → column name. */
 export type AesMap = Partial<Record<Aesthetic, string>>;
@@ -83,6 +83,8 @@ export interface LayerParams {
   rankdir?: "tb" | "lr" | "TB" | "LR";
   /** dag: the nodes table as columns, one row per state: belief bars in the
    *  boxes (`value` as shares of the node; `ref`, e.g. a prior, faint behind). */
+  /** dag: nodes singled out with a second outline (e.g. an adjustment set). */
+  marked?: string[];
   nodes?: { id: (string | number)[]; state: (string | number)[]; value: number[]; ref?: number[] };
   /** censor_marks (required): 0/1 censoring-indicator column. */
   censor?: string;

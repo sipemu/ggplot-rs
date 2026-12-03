@@ -96,6 +96,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     packed_bubble()?;
     network()?;
     dag()?;
+    dag_paths()?;
     trees()?;
     venn()?;
     wordcloud()?;
@@ -1286,6 +1287,25 @@ fn dag() -> Result<(), Box<dyn std::error::Error>> {
         .subtitle("The \"asia\" Bayesian network after a positive x-ray (grey: before)")
         .theme_void()
         .save_with_size(&out("dag"), W, H)?;
+    Ok(())
+}
+
+/// A causal diagram with its back-door path highlighted and the adjustment set
+/// marked (`geom_dag`, `highlight` aesthetic, `GeomDag::marked`).
+fn dag_paths() -> Result<(), Box<dyn std::error::Error>> {
+    let df = df! {
+        "from" => ["age", "age", "exercise", "fitness", "exercise", "exercise", "heart disease"],
+        "to" => ["exercise", "heart disease", "fitness", "heart disease", "heart disease",
+                 "hospital visits", "hospital visits"],
+        "backdoor" => [true, true, false, false, false, false, false],
+    }?;
+    GGPlot::new(df)
+        .aes(Aes::new().from("from").to("to").highlight("backdoor"))
+        .geom_dag_with(GeomDag::default().marked(["age"]))
+        .title("Causal diagram")
+        .subtitle("Back-door path exercise ← age → heart disease; adjust for age (ringed)")
+        .theme_void()
+        .save_with_size(&out("dag_paths"), W, H)?;
     Ok(())
 }
 

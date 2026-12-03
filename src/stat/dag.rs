@@ -10,10 +10,13 @@
 //! `ref`), a node's box also holds one row per state (Netica / GeNIe belief
 //! bars), and a node only the table names is drawn on its own.
 //!
+//! A mapped `highlight` marks an edge as on a highlighted path (any of its
+//! rows truthy, see [`truthy`]).
+//!
 //! Output, in the layout's units (px at size 1, y up): one row per node
 //! (`part = "node"`, centre `x`/`y`, box `width`/`height`, `node`, `layer`),
 //! then one row per edge point (`part = "edge"`, `x`/`y`, `edge` = the
-//! edge's number, `from`, `to`), plus constant `xmin`/`xmax`/`ymin`/`ymax`
+//! edge's number, `from`, `to`, `highlight` true/false), plus constant `xmin`/`xmax`/`ymin`/`ymax`
 //! framing the layout and `cycle`: empty, or one cycle of the input
 //! (`a → b → a`), which the geom reports as an error.
 
@@ -175,6 +178,25 @@ pub(crate) fn find_cycle(n: usize, edges: &[(usize, usize)]) -> Option<Vec<usize
     None
 }
 
+/// A highlight flag: true, a non-zero number, or any text but `""`, `false`,
+/// `no`, `0` (in any case); missing is false.
+pub fn truthy(v: &Value) -> bool {
+    match v {
+        Value::Bool(b) => *b,
+        Value::Na => false,
+        Value::Float(f) => *f != 0.0 && !f.is_nan(),
+        Value::Integer(i) => *i != 0,
+        other => {
+            let s = other.key_str();
+            let s = s.trim();
+            !(s.is_empty()
+                || s.eq_ignore_ascii_case("false")
+                || s.eq_ignore_ascii_case("no")
+                || s == "0")
+        }
+    }
+}
+
 /// A node box's size (px) for its label.
 pub(crate) fn dag_box(label: &str) -> (f64, f64) {
     let w = crate::graph::text_w(label, DAG_LABEL_PX, true) + 2.0 * PAD_X;
@@ -198,13 +220,16 @@ impl Stat for StatDag {
                 names.len() - 1
             }))
         };
-        let mut pairs: indexmap::IndexSet<(usize, usize)> = indexmap::IndexSet::new();
+        let flag = data.column("highlight");
+        // edge → on a highlighted path
+        let mut pairs: indexmap::IndexMap<(usize, usize), bool> = indexmap::IndexMap::new();
         for i in 0..data.nrows() {
             // both ends get a node, even on a self-loop
             let (a, b) = (id(&from[i]), id(&to[i]));
             if let (Some(a), Some(b)) = (a, b) {
                 if a != b {
-                    pairs.insert((a, b));
+                    let on = flag.is_some_and(|f| truthy(&f[i]));
+                    *pairs.entry((a, b)).or_insert(false) |= on;
                 }
             }
         }
@@ -216,7 +241,8 @@ impl Stat for StatDag {
         if n == 0 {
             return DataFrame::new();
         }
-        let edges: Vec<(usize, usize)> = pairs.into_iter().collect();
+        let lit: Vec<bool> = pairs.values().copied().collect();
+        let edges: Vec<(usize, usize)> = pairs.into_keys().collect();
         let cycle = find_cycle(n, &edges)
             .map(|c| {
                 c.iter()
@@ -260,12 +286,22 @@ impl Stat for StatDag {
         let s = |x: &str| Value::Str(x.to_string());
         let f = Value::Float;
         let mut cols: Vec<(&str, Vec<Value>)> = [
-            "part", "x", "y", "width", "height", "node", "layer", "edge", "from", "to",
+            "part",
+            "x",
+            "y",
+            "width",
+            "height",
+            "node",
+            "layer",
+            "edge",
+            "from",
+            "to",
+            "highlight",
         ]
         .into_iter()
         .map(|c| (c, Vec::new()))
         .collect();
-        let mut push = |row: [Value; 10]| {
+        let mut push = |row: [Value; 11]| {
             for (c, v) in cols.iter_mut().zip(row) {
                 c.1.push(v);
             }
@@ -282,6 +318,7 @@ impl Stat for StatDag {
                 Value::Na,
                 s(&names[i]),
                 s(&names[i]),
+                Value::Na,
             ]);
         }
         for (e, (&(a, b), pts)) in edges.iter().zip(&layout.edges).enumerate() {
@@ -297,6 +334,7 @@ impl Stat for StatDag {
                     Value::Integer(e as i64),
                     s(&names[a]),
                     s(&names[b]),
+                    Value::Bool(lit[e]),
                 ]);
             }
         }
@@ -452,6 +490,39 @@ mod tests {
         };
         assert_eq!(height("rain"), HEADER_H + 2.0 * STATE_H + ROWS_PAD);
         assert_eq!(height("wet"), BOX_H);
+    }
+
+    #[test]
+    fn highlight_flags_edges() {
+        assert!(truthy(&Value::Bool(true)) && truthy(&Value::Float(2.0)));
+        assert!(truthy(&Value::Str("back-door".into())));
+        for v in ["", "No", "FALSE", "0"] {
+            assert!(!truthy(&Value::Str(v.into())), "{v}");
+        }
+        assert!(!truthy(&Value::Na) && !truthy(&Value::Integer(0)));
+        let mut d = edges(&[("z", "x"), ("z", "y"), ("x", "y"), ("z", "x")]);
+        d.add_column(
+            "highlight".into(),
+            vec![
+                Value::Bool(false),
+                Value::Bool(true),
+                Value::Na,
+                Value::Bool(true),
+            ],
+        );
+        let out = StatDag::default().compute_group(&d, &ScaleSet::new());
+        let (from, to, hl) = (
+            out.column("from").unwrap(),
+            out.column("to").unwrap(),
+            out.column("highlight").unwrap(),
+        );
+        let lit: std::collections::BTreeSet<(String, String)> = (0..out.nrows())
+            .filter(|&i| matches!(hl[i], Value::Bool(true)))
+            .map(|i| (from[i].key_str().into_owned(), to[i].key_str().into_owned()))
+            .collect();
+        let pair = |a: &str, b: &str| (a.to_string(), b.to_string());
+        // z → x: one of its two rows is highlighted
+        assert_eq!(lit, [pair("z", "x"), pair("z", "y")].into_iter().collect());
     }
 
     #[test]

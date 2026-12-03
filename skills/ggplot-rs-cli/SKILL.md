@@ -71,7 +71,7 @@ cargo install ggplot-rs --features cli  # or build from source (bundles DuckDB; 
   variable_pie wordcloud venn timeline calendar flags windbarb`
 - hierarchies & networks: `treemap sunburst icicle dendrogram tree sankey chord
   arcdiagram network dag stream` (sankey/chord/network/dag: `--aes from=.. --aes to=..
-  --aes weight=..`; sunburst/icicle: `--param levels=a,b`; dag left to right: `--param rankdir=lr`)
+  --aes weight=..`; sunburst/icicle: `--param levels=a,b`; dag left to right: `--param rankdir=lr`, a path bold with `--aes highlight=<bool col>`)
 - finance: `candlestick ohlc hlc heikin_ashi renko point_figure`
   (`--aes open=.. --aes high=.. --aes low=.. --aes close=..`)
 - spatial: `sf sf_text sf_label flow` (a WKT `geometry` column; see Maps)
@@ -88,7 +88,7 @@ Keys: `bins` (histogram), `method` (`lm`/`loess`) `span` `se` (smooth),
 `yintercept` `xintercept` `slope` `intercept` (reference lines), `levels`
 (sunburst/icicle), `rows` (waffle/parliament), `box_size` `reversal`
 (renko/point_figure), `shape` (tilemap: square/hexagon/circle/diamond), `speed`
-`direction` (windbarb columns), `rankdir` (dag: tb/lr), `nodes` (dag belief bars: JSON columns `{"id":[..],"state":[..],"value":[..],"ref":[..]}`), `censor` (censor_marks column), `projection`
+`direction` (windbarb columns), `rankdir` (dag: tb/lr), `marked` (dag: nodes ringed, e.g. an adjustment set, `--param 'marked=["age"]'`), `nodes` (dag belief bars: JSON columns `{"id":[..],"state":[..],"value":[..],"ref":[..]}`), `censor` (censor_marks column), `projection`
 (spatial), `target` `ranges` (bullet), `notch` `varwidth` `coef` `outliers`
 `staplewidth` (boxplot), `trim` `scale` (`area`/`count`/`width`) `quantiles`
 `bw` `adjust` (violin), `connection` (stat connect: `hv`/`vh`/`mid`/`linear`),
