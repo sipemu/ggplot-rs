@@ -371,9 +371,15 @@ export interface PlotSpec {
   legend?: Legend;
   /** Per-aesthetic guides: `"none"` drops a legend, `{ title }` names it. */
   guides?: Partial<Record<"color" | "colour" | "fill" | "shape" | "size" | "alpha" | "linetype" | "linewidth", GuideSpec>>;
-  /** Pixels (default 640 × 400). */
-  width?: number;
-  height?: number;
+  /** Pixels (default 640 × 400), or a physical length such as "16cm" or "6.3in": the chart is then laid out in points, its text at the printed size, and the SVG carries width="16cm". */
+  width?: number | string;
+  height?: number | string;
+  /** The unit of a bare width / height number (default "px"). */
+  units?: "px" | "pt" | "in" | "cm" | "mm";
+  /** Dots per inch for raster output at a physical size (default 300). */
+  dpi?: number;
+  /** Text and lines this many times their theme size on the same page (default 1). */
+  scale?: number;
   /** Tag axes, grid, legend, strips and titles with semantic CSS classes (gg-axis-text, gg-legend-key, …). */
   svg_classes?: boolean;
 }
