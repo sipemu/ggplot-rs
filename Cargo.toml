@@ -178,6 +178,10 @@ name = "supplier_leadtime"
 required-features = ["plotters"]
 
 [[example]]
+name = "report_size"
+required-features = ["plotters"]
+
+[[example]]
 name = "scatter"
 required-features = ["polars", "plotters"]
 

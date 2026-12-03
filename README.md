@@ -880,6 +880,10 @@ plot.save_sized("report.png", &size)?;   // 1892 × 888 px, text at print size
 let svg = plot.render_svg_sized(&size)?; // width="16cm" height="7.5cm"
 ```
 
+![A 16 cm × 7.5 cm report chart at 300 dpi](assets/gallery/report-16cm-300dpi.png)
+
+(`cargo run --example report_size`: the same chart as `report-16cm.svg`.)
+
 `with_scale(1.2)` draws the text and lines 20 % larger on the same page. The
 JSON spec (npm, CLI `--spec`) takes the same: `"width": "16cm"`, or numbers with
 `"units": "in"`, plus `"dpi"` and `"scale"`.
