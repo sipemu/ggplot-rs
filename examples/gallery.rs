@@ -97,6 +97,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     network()?;
     dag()?;
     dag_paths()?;
+    dag_diff()?;
     trees()?;
     venn()?;
     wordcloud()?;
@@ -1306,6 +1307,43 @@ fn dag_paths() -> Result<(), Box<dyn std::error::Error>> {
         .subtitle("Back-door path exercise ← age → heart disease; adjust for age (ringed)")
         .theme_void()
         .save_with_size(&out("dag_paths"), W, H)?;
+    Ok(())
+}
+
+/// A learned "sprinkler" network against the reference one: each edge coloured
+/// and dashed by its status (`geom_dag` with `color`/`linetype` per edge).
+fn dag_diff() -> Result<(), Box<dyn std::error::Error>> {
+    // learned edges in their learned direction; missing ones as the reference has them
+    let df = df! {
+        "from" => ["rain", "cloudy", "sprinkler", "rain", "cloudy", "wet grass"],
+        "to" => ["cloudy", "sprinkler", "wet grass", "wet grass", "wet grass", "slippery"],
+        "status" => ["reversed", "match", "match", "match", "extra", "missing"],
+    }?;
+    GGPlot::new(df)
+        .aes(
+            Aes::new()
+                .from("from")
+                .to("to")
+                .color("status")
+                .linetype("status"),
+        )
+        .geom_dag()
+        .scale_color_manual(vec![
+            ("match", RGBAColor::new(75, 85, 99)),
+            ("extra", RGBAColor::new(220, 38, 38)),
+            ("missing", RGBAColor::new(156, 163, 175)),
+            ("reversed", RGBAColor::new(124, 58, 237)),
+        ])
+        .scale_linetype_manual(vec![
+            ("match", Linetype::Solid),
+            ("extra", Linetype::Solid),
+            ("missing", Linetype::Dashed),
+            ("reversed", Linetype::LongDash),
+        ])
+        .title("Learned vs reference graph")
+        .subtitle("The \"sprinkler\" network: each edge by its status")
+        .theme_void()
+        .save_with_size(&out("dag_diff"), W, H)?;
     Ok(())
 }
 

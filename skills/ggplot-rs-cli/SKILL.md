@@ -71,7 +71,7 @@ cargo install ggplot-rs --features cli  # or build from source (bundles DuckDB; 
   variable_pie wordcloud venn timeline calendar flags windbarb`
 - hierarchies & networks: `treemap sunburst icicle dendrogram tree sankey chord
   arcdiagram network dag stream` (sankey/chord/network/dag: `--aes from=.. --aes to=..
-  --aes weight=..`; sunburst/icicle: `--param levels=a,b`; dag left to right: `--param rankdir=lr`, a path bold with `--aes highlight=<bool col>`)
+  --aes weight=..`; sunburst/icicle: `--param levels=a,b`; dag left to right: `--param rankdir=lr`, a path bold with `--aes highlight=<bool col>`, edges styled by `--aes color=.. --aes linetype=..`)
 - finance: `candlestick ohlc hlc heikin_ashi renko point_figure`
   (`--aes open=.. --aes high=.. --aes low=.. --aes close=..`)
 - spatial: `sf sf_text sf_label flow` (a WKT `geometry` column; see Maps)
