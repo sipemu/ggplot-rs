@@ -45,7 +45,7 @@ export type GeomName =
   | "bullet_vertical" | "marimekko" | "variwide" | "waffle" | "parliament" | "tilemap"
   | "packed_bubble" | "variable_pie" | "wordcloud" | "venn" | "timeline" | "calendar"
   | "flags" | "windbarb" | "treemap" | "sunburst" | "icicle" | "dendrogram" | "tree"
-  | "sankey" | "chord" | "arcdiagram" | "network" | "stream" | "candlestick" | "ohlc"
+  | "sankey" | "chord" | "arcdiagram" | "network" | "dag" | "stream" | "candlestick" | "ohlc"
   | "hlc" | "heikin_ashi" | "renko" | "point_figure" | "sf" | "sf_text" | "sf_label"
   | "flow";
 
@@ -79,6 +79,8 @@ export interface LayerParams {
   speed?: string;
   /** windbarb (required): direction column (degrees the wind comes from). */
   direction?: string;
+  /** dag: which way the layers run, "tb" (top to bottom, default) or "lr". */
+  rankdir?: "tb" | "lr" | "TB" | "LR";
   /** censor_marks (required): 0/1 censoring-indicator column. */
   censor?: string;
   /** sf / sf_text / sf_label / flow: map projection (default "platecarree"). */

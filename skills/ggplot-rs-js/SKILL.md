@@ -94,7 +94,7 @@ if (!svg.startsWith("<svg")) throw new Error("render failed");
   bullet_vertical marimekko variwide waffle parliament tilemap packed_bubble
   variable_pie wordcloud venn timeline calendar flags windbarb`
 - hierarchies & networks: `treemap sunburst icicle dendrogram tree sankey chord
-  arcdiagram network stream`
+  arcdiagram network dag stream`
 - finance: `candlestick ohlc hlc heikin_ashi renko point_figure`
 - spatial: `sf sf_text sf_label flow` (a WKT `geometry` column + `params.projection`)
 

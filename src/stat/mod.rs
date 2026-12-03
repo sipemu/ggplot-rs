@@ -15,6 +15,7 @@ pub mod contour_filled;
 #[cfg(feature = "ggpubr")]
 pub mod cor;
 pub mod count;
+pub mod dag;
 pub mod density;
 pub mod density2d;
 pub mod dist;

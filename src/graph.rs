@@ -42,7 +42,7 @@ const ARROW: f64 = 7.0;
 const MAX_LINES: usize = 3;
 
 /// Approximate rendered width of `s` at `px` (proportional sans-serif).
-fn text_w(s: &str, px: f64, bold: bool) -> f64 {
+pub(crate) fn text_w(s: &str, px: f64, bold: bool) -> f64 {
     let per = if bold { 0.6 } else { 0.56 };
     s.chars().count() as f64 * px * per
 }
