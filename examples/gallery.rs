@@ -98,6 +98,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     dag()?;
     dag_paths()?;
     dag_diff()?;
+    dag_decision()?;
     trees()?;
     venn()?;
     wordcloud()?;
@@ -1344,6 +1345,34 @@ fn dag_diff() -> Result<(), Box<dyn std::error::Error>> {
         .subtitle("The \"sprinkler\" network: each edge by its status")
         .theme_void()
         .save_with_size(&out("dag_diff"), W, H)?;
+    Ok(())
+}
+
+/// An influence diagram (`geom_dag` with a nodes table): chance nodes with belief
+/// bars, a decision (rect), a deterministic cost (double) and a utility (diamond).
+fn dag_decision() -> Result<(), Box<dyn std::error::Error>> {
+    let df = df! {
+        "from" => ["disease", "test result", "disease", "treat?", "treat?", "outcome", "cost"],
+        "to" => ["test result", "treat?", "outcome", "outcome", "cost", "value", "value"],
+    }?;
+    let nodes = df! {
+        "id" => ["disease", "disease", "test result", "test result", "outcome", "outcome",
+                 "treat?", "cost", "value"],
+        "state" => [Some("yes"), Some("no"), Some("positive"), Some("negative"), Some("good"),
+                    Some("poor"), None, None, None],
+        "value" => [Some(0.3), Some(0.7), Some(1.0), Some(0.0), Some(0.62), Some(0.38),
+                    None, None, None],
+        "shape" => [None, None, None, None, None, None, Some("rect"), Some("double"),
+                    Some("diamond")],
+        "fill" => [None, None, Some("#e5e7eb"), None, None, None, None, None, None::<&str>],
+    }?;
+    GGPlot::new(df)
+        .aes(Aes::new().from("from").to("to"))
+        .geom_dag_with(GeomDag::default().nodes(nodes))
+        .title("Influence diagram")
+        .subtitle("Chance nodes with beliefs, a decision, a deterministic cost and a utility")
+        .theme_void()
+        .save_with_size(&out("dag_decision"), W, H)?;
     Ok(())
 }
 

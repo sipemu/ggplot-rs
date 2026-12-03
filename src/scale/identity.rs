@@ -5,7 +5,7 @@ use super::Scale;
 
 /// Parse a `#RRGGBB` or `#RGB` hex colour string. Anything else (missing
 /// `#`, wrong length, non-hex digits) is `None`.
-fn parse_hex(s: &str) -> Option<(u8, u8, u8)> {
+pub(crate) fn parse_hex(s: &str) -> Option<(u8, u8, u8)> {
     let s = s.strip_prefix('#')?;
     let digit = |c: u8| -> Option<u8> {
         match c {

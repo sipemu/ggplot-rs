@@ -6,9 +6,11 @@
 //! ranks, barycenter crossing reduction, edges through dummy points), top to
 //! bottom or left to right.
 //!
-//! With a nodes table (`GeomDag::nodes`: `id`, `state`, `value`, optional
-//! `ref`), a node's box also holds one row per state (Netica / GeNIe belief
-//! bars), and a node only the table names is drawn on its own.
+//! With a nodes table (`GeomDag::nodes`, keyed by `id`), a node's box also
+//! holds one row per state (`state`, `value`, optional `ref`: Netica / GeNIe
+//! belief bars); `shape`, `fill` and `rank` set its mark, its fill and a
+//! pinned layer ([`node_attrs`]); a node only the table names is drawn on
+//! its own.
 //!
 //! Mapped `color`, `linetype`, `linewidth` and `alpha` style an edge (from
 //! its first row), e.g. a learned graph's edges by their status against a
@@ -51,6 +53,87 @@ pub(crate) const STATE_NAME_MAX: f64 = 84.0;
 pub(crate) const HEADER_H: f64 = 26.0;
 const ROWS_PAD: f64 = 6.0;
 pub(crate) const DAG_PAD_X: f64 = PAD_X;
+
+/// A node's mark: a rounded box (the default), a box with square corners
+/// (`rect`, a decision), a diamond (`diamond`, a utility) or a box with a
+/// second outline inside (`double`, a deterministic node).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum DagShape {
+    #[default]
+    Box,
+    Rect,
+    Diamond,
+    Double,
+}
+
+impl DagShape {
+    /// The shape a nodes table names (any case), `None` for an unknown name.
+    pub fn parse(s: &str) -> Option<Self> {
+        Some(match s.trim().to_ascii_lowercase().as_str() {
+            "box" | "" => DagShape::Box,
+            "rect" | "rectangle" | "decision" => DagShape::Rect,
+            "diamond" | "utility" => DagShape::Diamond,
+            "double" | "deterministic" => DagShape::Double,
+            _ => return None,
+        })
+    }
+}
+
+/// A node's attributes from a nodes table: its mark, its fill (a `#RRGGBB`
+/// or `#RGB` colour) and a pinned layer (0 is the first).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct NodeAttr {
+    pub shape: DagShape,
+    pub fill: Option<(u8, u8, u8)>,
+    pub rank: Option<f64>,
+}
+
+/// Each node's attributes in a nodes table (`id` plus any of `shape`,
+/// `fill`, `rank`), in the order the ids first appear; per column, a node's
+/// first value that is set (empty text is unset; an unknown shape, a colour that isn't hex or a
+/// negative rank is ignored).
+pub fn node_attrs(nodes: &DataFrame) -> indexmap::IndexMap<String, NodeAttr> {
+    let mut out: indexmap::IndexMap<String, NodeAttr> = indexmap::IndexMap::new();
+    let Some(id) = nodes.column("id") else {
+        return out;
+    };
+    let (shape, fill, rank) = (
+        nodes.column("shape"),
+        nodes.column("fill"),
+        nodes.column("rank"),
+    );
+    // per node: which columns are set already
+    let mut set: HashMap<String, [bool; 3]> = HashMap::new();
+    for i in 0..nodes.nrows() {
+        if id[i].is_na() {
+            continue;
+        }
+        let key = id[i].key_str().into_owned();
+        let a = out.entry(key.clone()).or_default();
+        let done = set.entry(key).or_default();
+        let set_text = |v: &&Value| !v.is_na() && !v.key_str().trim().is_empty();
+        if let Some(v) = shape.map(|c| &c[i]).filter(|v| set_text(v) && !done[0]) {
+            if let Some(sh) = DagShape::parse(&v.key_str()) {
+                a.shape = sh;
+                done[0] = true;
+            }
+        }
+        if let Some(v) = fill.map(|c| &c[i]).filter(|v| set_text(v) && !done[1]) {
+            if let Some(rgb) = crate::scale::identity::parse_hex(v.key_str().trim()) {
+                a.fill = Some(rgb);
+                done[1] = true;
+            }
+        }
+        if let Some(r) = rank
+            .and_then(|c| c[i].as_f64())
+            .filter(|r| r.is_finite() && *r >= 0.0 && !done[2])
+        {
+            a.rank = Some(r.round());
+            done[2] = true;
+        }
+    }
+    out
+}
 
 /// One state of a node: its share of the node's values, and of its
 /// reference values (e.g. a prior) when the table has a `ref` column.
@@ -110,9 +193,19 @@ pub(crate) fn state_names_w(rows: &[Belief]) -> f64 {
         .min(STATE_NAME_MAX)
 }
 
-/// A node box's size (px) for its label and its state rows.
-pub(crate) fn belief_box(label: &str, rows: &[Belief]) -> (f64, f64) {
+/// A node box's size (px) for its label, its state rows and its shape (a
+/// diamond holds its label alone, in a box half as large again; a double
+/// box is a little larger for its inner outline).
+pub(crate) fn belief_box(label: &str, rows: &[Belief], shape: DagShape) -> (f64, f64) {
     let (w, h) = dag_box(label);
+    if shape == DagShape::Diamond {
+        return (w * 1.5, h * 1.5);
+    }
+    // room for the inner outline
+    let (w, h) = match shape {
+        DagShape::Double => (w + 8.0, h + 6.0),
+        _ => (w, h),
+    };
     if rows.is_empty() {
         return (w, h);
     }
@@ -129,6 +222,8 @@ pub struct StatDag {
     pub direction: Direction,
     /// Each node's states ([`beliefs`]): its box grows a row per state.
     pub beliefs: indexmap::IndexMap<String, Vec<Belief>>,
+    /// Each node's mark and pinned layer ([`node_attrs`]).
+    pub attrs: indexmap::IndexMap<String, NodeAttr>,
 }
 
 impl Default for StatDag {
@@ -137,6 +232,7 @@ impl Default for StatDag {
         StatDag {
             direction: Direction::TopBottom,
             beliefs: Default::default(),
+            attrs: Default::default(),
         }
     }
 }
@@ -242,7 +338,7 @@ impl Stat for StatDag {
             }
         }
         // nodes only the nodes table names stand on their own
-        for name in self.beliefs.keys() {
+        for name in self.beliefs.keys().chain(self.attrs.keys()) {
             id(&Value::Str(name.clone()));
         }
         let n = names.len();
@@ -265,10 +361,12 @@ impl Stat for StatDag {
             .iter()
             .map(|name| {
                 let rows = self.beliefs.get(name).map(Vec::as_slice).unwrap_or(&[]);
-                let (w, h) = belief_box(name, rows);
+                let attr = self.attrs.get(name).cloned().unwrap_or_default();
+                let (w, h) = belief_box(name, rows, attr.shape);
                 GraphNode {
                     w,
                     h,
+                    pin: (attr.rank, None),
                     ..Default::default()
                 }
             })
@@ -565,6 +663,38 @@ mod tests {
             assert_eq!(want, color[i].key_str());
         }
         assert!(out.column("linetype").is_none(), "unmapped: not added");
+    }
+
+    #[test]
+    fn node_attributes_shape_fill_and_rank() {
+        let mut t = DataFrame::new();
+        let s = |v: &[&str]| v.iter().map(|x| Value::Str(x.to_string())).collect();
+        t.add_column("id".into(), s(&["d", "d", "u", "x"]));
+        t.add_column("shape".into(), s(&["", "Decision", "diamond", "blob"]));
+        t.add_column("fill".into(), s(&["red", "#fee", "#2563eb", ""]));
+        t.add_column(
+            "rank".into(),
+            vec![Value::Na, Value::Float(2.0), Value::Float(-1.0), Value::Na],
+        );
+        let a = node_attrs(&t);
+        assert_eq!(a["d"].shape, DagShape::Rect, "\"\" is unset");
+        assert_eq!(
+            a["d"].fill,
+            Some((255, 238, 238)),
+            "named colours are skipped"
+        );
+        assert_eq!(a["d"].rank, Some(2.0));
+        assert_eq!((a["u"].shape, a["u"].rank), (DagShape::Diamond, None));
+        assert_eq!(a["x"], NodeAttr::default(), "unknown shape ignored");
+
+        let out = StatDag {
+            attrs: a,
+            ..Default::default()
+        }
+        .compute_group(&edges(&[("a", "b")]), &ScaleSet::new());
+        let nodes = node_rows(&out);
+        assert_eq!(nodes.len(), 5, "d, u, x only in the table are drawn too");
+        assert_eq!(nodes["d"].2, 2, "pinned layer");
     }
 
     #[test]
