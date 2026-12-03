@@ -149,6 +149,9 @@ pub struct LayerParams {
     pub speed: Option<String>,
     /// windbarb: direction column (degrees the wind comes from).
     pub direction: Option<String>,
+    /// dag: which way the layers run, `"tb"` (top to bottom, the default)
+    /// or `"lr"` (left to right), as Graphviz's `rankdir`.
+    pub rankdir: Option<String>,
     /// censor_marks: 0/1 censoring-indicator column.
     pub censor: Option<String>,
     /// sf / sf_text / sf_label / flow: map projection (see
@@ -206,6 +209,7 @@ impl LayerParams {
             shape,
             speed,
             direction,
+            rankdir,
             censor,
             projection,
             target,
@@ -242,6 +246,7 @@ impl LayerParams {
             shape,
             speed,
             direction,
+            rankdir,
             censor,
             projection,
             target,
@@ -1299,6 +1304,7 @@ pub const GEOMS: &[&str] = &[
     "chord",
     "arcdiagram",
     "network",
+    "dag",
     "stream",
     // finance
     "candlestick",
@@ -1533,6 +1539,13 @@ pub fn add_geom(plot: GGPlot, geom: &str, p: &LayerParams) -> Result<GGPlot, Str
         "chord" => plot.geom_chord(),
         "arcdiagram" => plot.geom_arcdiagram(),
         "network" => plot.geom_network(),
+        "dag" => match p.rankdir.as_deref().map(str::to_ascii_lowercase).as_deref() {
+            None | Some("tb") | Some("top_bottom") => plot.geom_dag(),
+            Some("lr") | Some("left_right") => {
+                plot.geom_dag_with(crate::geom::dag::GeomDag::default().left_right())
+            }
+            Some(o) => return Err(format!("unknown dag rankdir '{o}' (expected tb or lr)")),
+        },
         "stream" => plot.geom_stream(),
         "candlestick" => plot.geom_candlestick(),
         "ohlc" => plot.geom_ohlc(),
@@ -2166,6 +2179,21 @@ mod tests {
         assert!(e.contains("unknown aesthetic 'colr'"), "{e}");
         let e = render(&format!(r#"{{ {DATA}, "layer": [] }}"#)).unwrap_err();
         assert!(e.contains("invalid plot spec"), "{e}");
+    }
+
+    #[test]
+    fn dag_rankdir() {
+        let spec = |r: &str| {
+            format!(
+                r#"{{ "data": {{ "a": ["x", "y"], "b": ["y", "z"] }},
+                     "aes": {{ "from": "a", "to": "b" }},
+                     "layers": [{{ "geom": "dag"{r} }}] }}"#
+            )
+        };
+        assert!(render(&spec("")).is_ok());
+        assert!(render(&spec(r#", "params": { "rankdir": "LR" }"#)).is_ok());
+        let e = render(&spec(r#", "params": { "rankdir": "up" }"#)).unwrap_err();
+        assert!(e.contains("unknown dag rankdir 'up'"), "{e}");
     }
 
     #[test]

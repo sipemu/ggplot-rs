@@ -5,6 +5,16 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+- `geom_dag` (#525, slice 1; spec/CLI geom `dag`): a directed acyclic graph
+  from an edge list (`from` → `to`), for causal diagrams and Bayesian
+  networks. Nodes are boxes sized to their name, laid out in layers by
+  `graph_layout::layered` (parents above their children, or left to right
+  with `GeomDag::left_right` / `params.rankdir: "lr"`, CLI `--param rankdir=lr`); edges bend around
+  layers they skip and end in an arrowhead at the child. A cycle is an error
+  that names it (`geom_dag needs an acyclic graph, but it has the cycle
+  rain → wet → slip → rain`).
+
 ## [0.70.1] — 2026-12-03
 
 ### Fixed

@@ -95,6 +95,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     waffle()?;
     packed_bubble()?;
     network()?;
+    dag()?;
     trees()?;
     venn()?;
     wordcloud()?;
@@ -1242,6 +1243,24 @@ fn network() -> Result<(), Box<dyn std::error::Error>> {
         .subtitle("Co-authorship, edge width = joint papers (force-directed)")
         .theme_void()
         .save_with_size(&out("network"), W, H)?;
+    Ok(())
+}
+
+/// The "asia" Bayesian network (Lauritzen & Spiegelhalter 1988) as a layered DAG (`geom_dag`).
+fn dag() -> Result<(), Box<dyn std::error::Error>> {
+    let df = df! {
+        "from" => ["visit to Asia", "smoking", "smoking", "tuberculosis", "lung cancer",
+                   "tub or cancer", "tub or cancer", "bronchitis"],
+        "to" => ["tuberculosis", "lung cancer", "bronchitis", "tub or cancer", "tub or cancer",
+                 "x-ray", "dyspnoea", "dyspnoea"],
+    }?;
+    GGPlot::new(df)
+        .aes(Aes::new().from("from").to("to"))
+        .geom_dag()
+        .title("Directed acyclic graph")
+        .subtitle("The \"asia\" Bayesian network, parents above their children")
+        .theme_void()
+        .save_with_size(&out("dag"), W, H)?;
     Ok(())
 }
 

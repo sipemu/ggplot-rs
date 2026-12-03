@@ -321,7 +321,7 @@ Highcharts-style chart types, each one layer in the grammar (tracked under the
 |---|---|
 | Business / KPI | `geom_waterfall`, `geom_pareto`, `geom_bullet`, `geom_funnel`, `geom_pyramid`, `geom_variwide`, `geom_marimekko`, `geom_lollipop`, `geom_dumbbell` |
 | Time | `geom_stream` (stack offsets), `Interpolate` splines on line/area/ribbon, `geom_timeline`, `geom_xrange` (Gantt), `geom_flags` |
-| Flows & networks | `geom_sankey`, `geom_chord`, `geom_arcdiagram`, `geom_network`, `geom_flow` (`sf`) |
+| Flows & networks | `geom_sankey`, `geom_chord`, `geom_arcdiagram`, `geom_network`, `geom_dag`, `geom_flow` (`sf`) |
 | Hierarchies | `geom_treemap`, `geom_sunburst`, `geom_icicle`, `geom_tree` / org charts, `geom_dendrogram`, `geom_packed_bubble` |
 | Sets & units | `geom_venn`, `geom_waffle`, `geom_parliament`, `geom_wordcloud`, `geom_variable_pie` |
 | Finance | `geom_candlestick` (filled / hollow), `geom_ohlc`, `geom_hlc`, `geom_heikin_ashi`, `geom_renko`, `geom_point_figure`, `StatIndicator` (SMA, EMA, WMA, Bollinger, MACD, RSI, ATR, VWAP, stochastic, ZigZag) |

@@ -1607,6 +1607,25 @@ impl GGPlot {
         plot
     }
 
+    /// Directed acyclic graph (a causal diagram, a Bayesian network): map
+    /// `from` (parent) and `to` (child). Nodes are boxes laid out in layers,
+    /// parents above their children, with an arrowhead at each child; a
+    /// cycle is an error naming it. Left to right via
+    /// [`geom_dag_with`](Self::geom_dag_with) and
+    /// [`GeomDag::left_right`](crate::geom::dag::GeomDag::left_right).
+    pub fn geom_dag(self) -> Self {
+        let mut plot = self.add_geom(crate::geom::dag::GeomDag::default());
+        plot.hide_position_guides = true;
+        plot
+    }
+
+    /// [`geom_dag`](Self::geom_dag) with explicit settings.
+    pub fn geom_dag_with(self, geom: crate::geom::dag::GeomDag) -> Self {
+        let mut plot = self.add_geom_with(geom);
+        plot.hide_position_guides = true;
+        plot
+    }
+
     /// Tree diagram from parent → child links: map `from` (parent) and `to`
     /// (child). Tidy layout (leaves evenly spaced, parents centred over
     /// their children), top-down with curved links. See
