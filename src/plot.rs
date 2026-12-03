@@ -4181,6 +4181,20 @@ impl GGPlot {
         Ok(self.render_native(w, h)?.0.finish())
     }
 
+    /// #527: an SVG at a physical size. The chart is laid out in points (the
+    /// theme's sizes printed sizes) and the root carries the size:
+    /// `width="16cm" height="7.5cm" viewBox="0 0 454 213"`, so a document
+    /// embeds it at that size. A pixel size renders as
+    /// [`render_svg_native_with_size`](Self::render_svg_native_with_size).
+    pub fn render_svg_sized(self, size: &crate::size::PhysicalSize) -> Result<String, GGError> {
+        let (w, h) = size.canvas().map_err(GGError::ValidationError)?;
+        let mut backend = self.render_native(w, h)?.0;
+        if size.width.is_physical() {
+            backend.set_physical_size(size.width.to_string(), size.height.to_string());
+        }
+        Ok(backend.finish())
+    }
+
     /// Like [`render_svg_native_with_size`](Self::render_svg_native_with_size),
     /// but also returns the build warnings (rows dropped for non-finite
     /// positions, layers whose stat produced no data, …) — see
@@ -4324,6 +4338,14 @@ impl GGPlot {
         backend.finish().map_err(GGError::Render)
     }
 
+    /// #527: a PDF at a physical size: the page is that size (the layout's
+    /// points are the PDF's), the theme's sizes printed sizes.
+    #[cfg(feature = "pdf")]
+    pub fn render_pdf_sized(self, size: &crate::size::PhysicalSize) -> Result<Vec<u8>, GGError> {
+        let (w, h) = size.canvas().map_err(GGError::ValidationError)?;
+        self.render_pdf_with_size(w, h)
+    }
+
     /// [`render_pdf_with_size`](Self::render_pdf_with_size) at 800 × 600.
     #[cfg(feature = "pdf")]
     pub fn render_pdf(self) -> Result<Vec<u8>, GGError> {
@@ -4344,6 +4366,25 @@ impl GGPlot {
         let mut backend = crate::render::pixel_backend::PixelBackend::new(w, h, pa.clone());
         PlotRenderer::render(&built, &mut backend).map_err(GGError::Render)?;
         Ok((backend.into_rgba(), [pa.x, pa.y, pa.width, pa.height]))
+    }
+
+    /// #527: PNG bytes at a physical size and dpi (`16cm` × `7.5cm` at 300
+    /// dpi is 1890 × 886 px). The chart is laid out in points and drawn at
+    /// `dpi / 72` pixels per point, so the text keeps its printed size at
+    /// any dpi. A pixel size renders as
+    /// [`render_png_raster_with_size`](Self::render_png_raster_with_size).
+    #[cfg(feature = "canvas")]
+    pub fn render_png_sized(self, size: &crate::size::PhysicalSize) -> Result<Vec<u8>, GGError> {
+        let (w, h) = size.canvas().map_err(GGError::ValidationError)?;
+        let (built, layout) = self.prepare(w, h)?;
+        let mut backend = crate::render::pixel_backend::PixelBackend::with_scale(
+            w as f64,
+            h as f64,
+            layout.plot_area.clone(),
+            size.raster_scale(),
+        );
+        PlotRenderer::render(&built, &mut backend).map_err(GGError::Render)?;
+        backend.into_png().map_err(GGError::Render)
     }
 
     /// Render to PNG bytes via the raster [`PixelBackend`](crate::render::pixel_backend::PixelBackend)
@@ -5482,7 +5523,8 @@ impl GGPlot {
         Ok(())
     }
 
-    /// Save with physical dimensions (inches) and DPI. (Feature `plotters`;
+    /// Save with physical dimensions (inches) and DPI, like ggplot2's
+    /// `ggsave`: see [`save_sized`](Self::save_sized). (Feature `plotters`;
     /// native only.)
     #[cfg(all(feature = "plotters", not(target_arch = "wasm32")))]
     pub fn ggsave(
@@ -5492,9 +5534,34 @@ impl GGPlot {
         height_inches: f64,
         dpi: f64,
     ) -> Result<(), GGError> {
-        let w = (width_inches * dpi) as u32;
-        let h = (height_inches * dpi) as u32;
-        self.save_with_size(path, w, h)
+        use crate::size::{Length, PhysicalSize};
+        let size = PhysicalSize::new(Length::inches(width_inches), Length::inches(height_inches))
+            .with_dpi(dpi);
+        self.save_sized(path, &size)
+    }
+
+    /// #527: save at a physical size (`16cm` × `7.5cm`, 300 dpi). The chart
+    /// is laid out in points, so the theme's sizes are printed sizes: an SVG
+    /// carries `width="16cm"` over its `viewBox`, a PDF page is that size, a
+    /// PNG has `dpi / 72` pixels per point (twice the dpi, twice the pixels,
+    /// the same text on paper). A pixel size saves as
+    /// [`save_with_size`](Self::save_with_size) does. (Feature `plotters`;
+    /// native only.)
+    #[cfg(all(feature = "plotters", not(target_arch = "wasm32")))]
+    pub fn save_sized(self, path: &str, size: &crate::size::PhysicalSize) -> Result<(), GGError> {
+        let (w, h) = size.canvas().map_err(GGError::ValidationError)?;
+        if !size.width.is_physical() {
+            return self.save_with_size(path, w, h);
+        }
+        let ext = path.rsplit('.').next().unwrap_or("svg").to_lowercase();
+        let bytes = match ext.as_str() {
+            "svg" => self.render_svg_sized(size)?.into_bytes(),
+            #[cfg(feature = "pdf")]
+            "pdf" => self.render_pdf_sized(size)?,
+            "png" => self.render_png_sized(size)?,
+            _ => return Err(GGError::UnsupportedFormat(ext)),
+        };
+        std::fs::write(path, bytes).map_err(|e| GGError::Render(e.into()))
     }
 
     /// Does this plot have a legend to make room for? (#201) A plot-level

@@ -16,6 +16,7 @@ use super::backend::{
     DrawBackend, FillPattern, FontFace, LineStyle, PointStyle, RectStyle, TextAnchor, TextStyle,
 };
 use super::{Rect, RenderError};
+use std::borrow::Cow;
 
 const FONT: &[u8] = include_bytes!("../../assets/fonts/DejaVuSans.ttf");
 
@@ -30,6 +31,68 @@ pub struct PixelBackend {
     /// #273: panel-corner boxes claimed so far this render pass — see
     /// [`DrawBackend::corner_claims`]/[`DrawBackend::claim_corner_box`].
     corner_claims: Vec<Rect>,
+    /// #527: pixels per layout unit. The renderer lays out and draws in
+    /// layout units (`total_area`, `plot_area`, every coordinate and size);
+    /// the canvas has `k` times as many pixels each way, so text and lines
+    /// keep their size relative to the chart at any resolution.
+    k: f64,
+}
+
+/// A point, a list of points or a style in canvas pixels: `k` × layout units
+/// (borrowed unchanged when `k` is 1).
+fn sc_pt(k: f64, (x, y): (f64, f64)) -> (f64, f64) {
+    (x * k, y * k)
+}
+fn sc_pts(k: f64, pts: &[(f64, f64)]) -> Cow<'_, [(f64, f64)]> {
+    if k == 1.0 {
+        Cow::Borrowed(pts)
+    } else {
+        Cow::Owned(pts.iter().map(|&p| sc_pt(k, p)).collect())
+    }
+}
+fn sc_rings(k: f64, rings: &[Vec<(f64, f64)>]) -> Cow<'_, [Vec<(f64, f64)>]> {
+    if k == 1.0 {
+        Cow::Borrowed(rings)
+    } else {
+        Cow::Owned(rings.iter().map(|r| sc_pts(k, r).into_owned()).collect())
+    }
+}
+fn sc_line(k: f64, s: &LineStyle) -> Cow<'_, LineStyle> {
+    if k == 1.0 {
+        return Cow::Borrowed(s);
+    }
+    Cow::Owned(LineStyle {
+        width: s.width * k,
+        ..s.clone()
+    })
+}
+fn sc_rect(k: f64, s: &RectStyle) -> Cow<'_, RectStyle> {
+    if k == 1.0 {
+        return Cow::Borrowed(s);
+    }
+    Cow::Owned(RectStyle {
+        stroke_width: s.stroke_width * k,
+        corner_radius: s.corner_radius * k,
+        ..s.clone()
+    })
+}
+fn sc_text(k: f64, s: &TextStyle) -> Cow<'_, TextStyle> {
+    if k == 1.0 {
+        return Cow::Borrowed(s);
+    }
+    Cow::Owned(TextStyle {
+        size: s.size * k,
+        bg_r: s.bg_r * k,
+        ..s.clone()
+    })
+}
+fn sc_area(k: f64, r: &Rect) -> Rect {
+    Rect {
+        x: r.x * k,
+        y: r.y * k,
+        width: r.width * k,
+        height: r.height * k,
+    }
 }
 
 impl PixelBackend {
@@ -48,7 +111,25 @@ impl PixelBackend {
             },
             font: FontRef::try_from_slice(FONT).expect("bundled font parses"),
             corner_claims: Vec::new(),
+            k: 1.0,
         }
+    }
+
+    /// #527: a canvas for a `width` × `height` layout (in layout units, e.g.
+    /// points) drawn `k` pixels per unit — `k` = dpi / 72 for a layout in
+    /// points. `plot_area` is in layout units too, as the renderer sees it.
+    pub fn with_scale(width: f64, height: f64, plot_area: Rect, k: f64) -> Self {
+        let k = if k.is_finite() && k > 0.0 { k } else { 1.0 };
+        let (pw, ph) = ((width * k).round().max(1.0), (height * k).round().max(1.0));
+        let mut b = PixelBackend::new(pw as u32, ph as u32, plot_area);
+        b.total_area = Rect {
+            x: 0.0,
+            y: 0.0,
+            width,
+            height,
+        };
+        b.k = k;
+        b
     }
 
     pub fn dimensions(&self) -> (u32, u32) {
@@ -233,6 +314,7 @@ impl DrawBackend for PixelBackend {
         clip: &Rect,
         alpha: f64,
     ) -> Result<(), RenderError> {
+        let (rect, clip) = (&sc_area(self.k, rect), &sc_area(self.k, clip));
         let Some(((x0, y0), img)) = crate::render::raster::decode_visible(
             bytes,
             rect,
@@ -280,6 +362,7 @@ impl DrawBackend for PixelBackend {
         radius: f64,
         style: &PointStyle,
     ) -> Result<(), RenderError> {
+        let (cx, cy, radius) = (cx * self.k, cy * self.k, radius * self.k);
         fill_circle(
             &mut self.buf,
             self.width,
@@ -294,6 +377,7 @@ impl DrawBackend for PixelBackend {
     }
 
     fn draw_line(&mut self, pts: &[(f64, f64)], style: &LineStyle) -> Result<(), RenderError> {
+        let (pts, style) = (sc_pts(self.k, pts), sc_line(self.k, style));
         for w in pts.windows(2) {
             segment(
                 &mut self.buf,
@@ -317,6 +401,9 @@ impl DrawBackend for PixelBackend {
         (x1, y1): (f64, f64),
         style: &RectStyle,
     ) -> Result<(), RenderError> {
+        let ((x0, y0), (x1, y1)) = (sc_pt(self.k, (x0, y0)), sc_pt(self.k, (x1, y1)));
+        let style = sc_rect(self.k, style);
+        let style: &RectStyle = &style;
         // No native rounded-rect primitive here: approximate as a polygon
         // (a plain rectangle when corner_radius is 0, same as before).
         let r = if style.corner_radius > 0.0 {
@@ -356,6 +443,10 @@ impl DrawBackend for PixelBackend {
     }
 
     fn draw_polygon(&mut self, pts: &[(f64, f64)], style: &RectStyle) -> Result<(), RenderError> {
+        let pts = sc_pts(self.k, pts);
+        let pts: &[(f64, f64)] = &pts;
+        let style = sc_rect(self.k, style);
+        let style: &RectStyle = &style;
         if let Some(fill) = style.fill {
             fill_polygon(
                 &mut self.buf,
@@ -404,6 +495,10 @@ impl DrawBackend for PixelBackend {
         rings: &[Vec<(f64, f64)>],
         style: &RectStyle,
     ) -> Result<(), RenderError> {
+        let rings = sc_rings(self.k, rings);
+        let rings: &[Vec<(f64, f64)>] = &rings;
+        let style = sc_rect(self.k, style);
+        let style: &RectStyle = &style;
         if let Some(fill) = style.fill {
             let ring_refs: Vec<&[(f64, f64)]> = rings.iter().map(Vec::as_slice).collect();
             fill_polygon_rings(
@@ -463,6 +558,9 @@ impl DrawBackend for PixelBackend {
         pattern: &FillPattern,
         style: &RectStyle,
     ) -> Result<(), RenderError> {
+        let ((x0, y0), (x1, y1)) = (sc_pt(self.k, (x0, y0)), sc_pt(self.k, (x1, y1)));
+        let style = sc_rect(self.k, style);
+        let style: &RectStyle = &style;
         let r = if style.corner_radius > 0.0 {
             super::backend::rounded_rect_points(x0, y0, x1, y1, style.corner_radius)
         } else {
@@ -505,6 +603,10 @@ impl DrawBackend for PixelBackend {
         pattern: &FillPattern,
         style: &RectStyle,
     ) -> Result<(), RenderError> {
+        let pts = sc_pts(self.k, pts);
+        let pts: &[(f64, f64)] = &pts;
+        let style = sc_rect(self.k, style);
+        let style: &RectStyle = &style;
         fill_polygon_rings_pattern(
             &mut self.buf,
             self.width,
@@ -556,6 +658,10 @@ impl DrawBackend for PixelBackend {
         pattern: &FillPattern,
         style: &RectStyle,
     ) -> Result<(), RenderError> {
+        let rings = sc_rings(self.k, rings);
+        let rings: &[Vec<(f64, f64)>] = &rings;
+        let style = sc_rect(self.k, style);
+        let style: &RectStyle = &style;
         let ring_refs: Vec<&[(f64, f64)]> = rings.iter().map(Vec::as_slice).collect();
         fill_polygon_rings_pattern(
             &mut self.buf,
@@ -609,6 +715,9 @@ impl DrawBackend for PixelBackend {
         (x, y): (f64, f64),
         style: &TextStyle,
     ) -> Result<(), RenderError> {
+        let (x, y) = sc_pt(self.k, (x, y));
+        let style = sc_text(self.k, style);
+        let style: &TextStyle = &style;
         let scale = PxScale::from(style.size as f32);
         let font = &self.font;
         let scaled = font.as_scaled(scale);
