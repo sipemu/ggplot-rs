@@ -5,6 +5,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.71.0] — 2026-12-03
+
 ### Added
 - `geom_dag` edge labels (#525, slice 6): a mapped `label` names an edge
   (from its first row), set halfway along it on a halo; the layout leaves
