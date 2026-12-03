@@ -86,6 +86,21 @@ fn sc_text(k: f64, s: &TextStyle) -> Cow<'_, TextStyle> {
         ..s.clone()
     })
 }
+fn sc_pattern(k: f64, p: &FillPattern) -> FillPattern {
+    match p {
+        FillPattern::Stripe {
+            fg,
+            bg,
+            size_px,
+            angle_deg,
+        } => FillPattern::Stripe {
+            fg: *fg,
+            bg: *bg,
+            size_px: size_px * k,
+            angle_deg: *angle_deg,
+        },
+    }
+}
 fn sc_area(k: f64, r: &Rect) -> Rect {
     Rect {
         x: r.x * k,
@@ -561,6 +576,7 @@ impl DrawBackend for PixelBackend {
         let ((x0, y0), (x1, y1)) = (sc_pt(self.k, (x0, y0)), sc_pt(self.k, (x1, y1)));
         let style = sc_rect(self.k, style);
         let style: &RectStyle = &style;
+        let pattern = &sc_pattern(self.k, pattern);
         let r = if style.corner_radius > 0.0 {
             super::backend::rounded_rect_points(x0, y0, x1, y1, style.corner_radius)
         } else {
@@ -607,6 +623,7 @@ impl DrawBackend for PixelBackend {
         let pts: &[(f64, f64)] = &pts;
         let style = sc_rect(self.k, style);
         let style: &RectStyle = &style;
+        let pattern = &sc_pattern(self.k, pattern);
         fill_polygon_rings_pattern(
             &mut self.buf,
             self.width,
@@ -662,6 +679,7 @@ impl DrawBackend for PixelBackend {
         let rings: &[Vec<(f64, f64)>] = &rings;
         let style = sc_rect(self.k, style);
         let style: &RectStyle = &style;
+        let pattern = &sc_pattern(self.k, pattern);
         let ring_refs: Vec<&[(f64, f64)]> = rings.iter().map(Vec::as_slice).collect();
         fill_polygon_rings_pattern(
             &mut self.buf,
@@ -1050,6 +1068,13 @@ mod tests {
             let row: Vec<_> = (x0..x0 + 10).map(|x| at(x, 45)).collect();
             assert!(row.iter().all(|p| *p != (255, 255, 255)), "pattern at {x0}");
         }
+        // the stripes are twice as wide too: a 4-unit pattern repeats every 8 px
+        let row: Vec<_> = (10..20).map(|x| at(x, 45)).collect();
+        let changes = row.windows(2).filter(|w| w[0] != w[1]).count();
+        assert!(
+            (1..=3).contains(&changes),
+            "{changes} stripe edges in 10 px: {row:?}"
+        );
         let ink = (70..100)
             .flat_map(|x| (50..75).map(move |y| (x, y)))
             .filter(|&(x, y)| at(x, y) != (255, 255, 255))
