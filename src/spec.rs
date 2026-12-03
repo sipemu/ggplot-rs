@@ -1559,10 +1559,23 @@ pub fn add_geom(plot: GGPlot, geom: &str, p: &LayerParams) -> Result<GGPlot, Str
             }
             if let Some(nodes) = &p.nodes {
                 let nodes = columns(nodes).map_err(|e| format!("dag params.nodes: {e}"))?;
-                for c in ["id", "state", "value"] {
-                    if !nodes.iter().any(|(k, _)| k == c) {
+                let has = |c: &str| nodes.iter().any(|(k, _)| k == c);
+                if !has("id") {
+                    return Err("dag params.nodes needs an 'id' column".into());
+                }
+                if has("state") != has("value") {
+                    let c = if has("state") { "value" } else { "state" };
+                    return Err(format!(
+                        "dag params.nodes: belief bars need columns state and value (no '{c}')"
+                    ));
+                }
+                if let Some((_, shapes)) = nodes.iter().find(|(k, _)| k == "shape") {
+                    if let Some(bad) = shapes.iter().find(|v| {
+                        !v.is_na() && crate::stat::dag::DagShape::parse(&v.key_str()).is_none()
+                    }) {
                         return Err(format!(
-                            "dag params.nodes needs columns id, state and value (no '{c}')"
+                            "unknown dag node shape '{}' (expected box, rect, diamond or double)",
+                            bad.key_str()
                         ));
                     }
                 }
@@ -2237,6 +2250,17 @@ mod tests {
         ))
         .unwrap_err();
         assert!(e.contains("no 'value'"), "{e}");
+        let attrs = r##", "params": { "nodes": { "id": ["x", "y"], "shape": ["diamond", "double"],
+                                                "fill": ["#fde68a", null], "rank": [null, 3] } }"##;
+        let svg = render(&spec(attrs)).unwrap();
+        assert!(svg.contains("#FDE68A"), "the node's own fill");
+        let e = render(&spec(
+            r#", "params": { "nodes": { "id": ["x"], "shape": ["blob"] } }"#,
+        ))
+        .unwrap_err();
+        assert!(e.contains("unknown dag node shape 'blob'"), "{e}");
+        let e = render(&spec(r#", "params": { "nodes": { "shape": ["box"] } }"#)).unwrap_err();
+        assert!(e.contains("needs an 'id' column"), "{e}");
     }
 
     #[test]

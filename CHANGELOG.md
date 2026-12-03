@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- `geom_dag` node attributes (#525, slice 5): the nodes table needs only `id`
+  now (belief bars when it has `state` and `value`) and takes `shape` (`box`,
+  `rect` for a decision, `diamond` for a utility, `double` for a deterministic
+  node), `fill` (`#RRGGBB`) and `rank` (a pinned layer). Unknown shapes are a
+  spec error. Gallery `dag_decision` (an influence diagram).
 - `geom_dag` edge aesthetics (#525, slice 4): mapped `color`, `linetype`,
   `linewidth` and `alpha` style each edge through their scales, with a
   legend (a line key), e.g. a learned graph against a reference by a status

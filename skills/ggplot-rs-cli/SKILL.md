@@ -88,7 +88,7 @@ Keys: `bins` (histogram), `method` (`lm`/`loess`) `span` `se` (smooth),
 `yintercept` `xintercept` `slope` `intercept` (reference lines), `levels`
 (sunburst/icicle), `rows` (waffle/parliament), `box_size` `reversal`
 (renko/point_figure), `shape` (tilemap: square/hexagon/circle/diamond), `speed`
-`direction` (windbarb columns), `rankdir` (dag: tb/lr), `marked` (dag: nodes ringed, e.g. an adjustment set, `--param 'marked=["age"]'`), `nodes` (dag belief bars: JSON columns `{"id":[..],"state":[..],"value":[..],"ref":[..]}`), `censor` (censor_marks column), `projection`
+`direction` (windbarb columns), `rankdir` (dag: tb/lr), `marked` (dag: nodes ringed, e.g. an adjustment set, `--param 'marked=["age"]'`), `nodes` (dag nodes table, JSON columns keyed by `id`: belief bars `{"id":[..],"state":[..],"value":[..],"ref":[..]}`; `shape` box/rect/diamond/double, `fill` "#RRGGBB", `rank` a pinned layer), `censor` (censor_marks column), `projection`
 (spatial), `target` `ranges` (bullet), `notch` `varwidth` `coef` `outliers`
 `staplewidth` (boxplot), `trim` `scale` (`area`/`count`/`width`) `quantiles`
 `bw` `adjust` (violin), `connection` (stat connect: `hv`/`vh`/`mid`/`linear`),

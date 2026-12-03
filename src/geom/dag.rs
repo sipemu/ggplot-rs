@@ -29,8 +29,8 @@ use crate::render::backend::{
 use crate::render::RenderError;
 use crate::scale::ScaleSet;
 use crate::stat::dag::{
-    beliefs, state_names_w, Belief, StatDag, DAG_LABEL_PX, DAG_PAD_X, HEADER_H, STATE_BAR_W,
-    STATE_GAP, STATE_H, STATE_PX, STATE_TEXT_W,
+    beliefs, node_attrs, state_names_w, Belief, DagShape, NodeAttr, StatDag, DAG_LABEL_PX,
+    DAG_PAD_X, HEADER_H, STATE_BAR_W, STATE_GAP, STATE_H, STATE_PX, STATE_TEXT_W,
 };
 use crate::stat::Stat;
 use crate::theme::Theme;
@@ -49,9 +49,12 @@ pub struct GeomDag {
     /// Edge width (px).
     pub edge_width: f64,
     pub label_color: (u8, u8, u8),
-    /// The nodes table: `id` (a node's name), `state`, `value` and
-    /// optionally `ref`, one row per state. Each node's values are shown as
-    /// shares (normalised to sum to 1), as are its references.
+    /// The nodes table, keyed by `id` (a node's name): `state`, `value` and
+    /// optionally `ref`, one row per state, for belief bars (each node's
+    /// values shown as shares, normalised to sum to 1, as are its
+    /// references); `shape` (`box`, `rect`, `diamond`, `double`), `fill` (a
+    /// `#RRGGBB` colour) and `rank` (a pinned layer, 0 first), see
+    /// [`node_attrs`].
     pub nodes: Option<DataFrame>,
     /// A belief bar's colour; the reference bar and the percentages are
     /// drawn in `stroke`.
@@ -101,6 +104,10 @@ impl GeomDag {
 
     fn beliefs(&self) -> indexmap::IndexMap<String, Vec<Belief>> {
         self.nodes.as_ref().map(beliefs).unwrap_or_default()
+    }
+
+    fn attrs(&self) -> indexmap::IndexMap<String, NodeAttr> {
+        self.nodes.as_ref().map(node_attrs).unwrap_or_default()
     }
 }
 
@@ -274,6 +281,7 @@ impl Geom for GeomDag {
             bg_r: 0.0,
         };
         let states = self.beliefs();
+        let attrs = self.attrs();
         for i in (0..data.nrows()).filter(|&i| is(i, "node")) {
             let (Some(x), Some(y), Some(w), Some(h)) = (
                 xc[i].as_f64(),
@@ -285,7 +293,12 @@ impl Geom for GeomDag {
             };
             let (a, b) = (px(x - w / 2.0, y + h / 2.0), px(x + w / 2.0, y - h / 2.0));
             let name = super::tip_value(&node[i]);
-            let rows = states.get(&name).map(Vec::as_slice).unwrap_or(&[]);
+            let attr = attrs.get(&name).cloned().unwrap_or_default();
+            // a diamond holds its label alone
+            let rows = match attr.shape {
+                DagShape::Diamond => &[][..],
+                _ => states.get(&name).map(Vec::as_slice).unwrap_or(&[]),
+            };
             let tip = if rows.is_empty() {
                 name.clone()
             } else {
@@ -302,33 +315,61 @@ impl Geom for GeomDag {
                 Some(name.clone()),
                 None,
             );
+            let (l, t, r, btm) = (a.0.min(b.0), a.1.min(b.1), a.0.max(b.0), a.1.max(b.1));
+            let diamond = |grow: f64| {
+                let (cx, cy) = ((l + r) / 2.0, (t + btm) / 2.0);
+                [
+                    (cx, t - grow),
+                    (r + grow, cy),
+                    (cx, btm + grow),
+                    (l - grow, cy),
+                ]
+            };
+            let corner = match attr.shape {
+                DagShape::Rect => 0.0,
+                _ => 6.0 * k,
+            };
             if self.marked.contains(&name) {
-                let r = 4.0 * k;
+                let ring = RectStyle {
+                    fill: None,
+                    stroke: Some(self.highlight_color),
+                    stroke_width: 2.0 * k,
+                    alpha: 1.0,
+                    corner_radius: corner + 4.0 * k,
+                    ..Default::default()
+                };
+                match attr.shape {
+                    DagShape::Diamond => backend.draw_polygon(&diamond(6.0 * k), &ring)?,
+                    _ => {
+                        let g = 4.0 * k;
+                        backend.draw_rect((l - g, t - g), (r + g, btm + g), &ring)?
+                    }
+                }
+            }
+            let body = RectStyle {
+                fill: Some(attr.fill.unwrap_or(self.fill)),
+                stroke: Some(self.stroke),
+                stroke_width: 1.2 * k,
+                alpha: 1.0,
+                corner_radius: corner,
+                ..Default::default()
+            };
+            match attr.shape {
+                DagShape::Diamond => backend.draw_polygon(&diamond(0.0), &body)?,
+                _ => backend.draw_rect((l, t), (r, btm), &body)?,
+            }
+            if attr.shape == DagShape::Double {
+                let g = 3.0 * k;
                 backend.draw_rect(
-                    (a.0.min(b.0) - r, a.1.min(b.1) - r),
-                    (a.0.max(b.0) + r, a.1.max(b.1) + r),
+                    (l + g, t + g),
+                    (r - g, btm - g),
                     &RectStyle {
                         fill: None,
-                        stroke: Some(self.highlight_color),
-                        stroke_width: 2.0 * k,
-                        alpha: 1.0,
-                        corner_radius: 10.0 * k,
-                        ..Default::default()
+                        corner_radius: (corner - g).max(0.0),
+                        ..body
                     },
                 )?;
             }
-            backend.draw_rect(
-                (a.0.min(b.0), a.1.min(b.1)),
-                (a.0.max(b.0), a.1.max(b.1)),
-                &RectStyle {
-                    fill: Some(self.fill),
-                    stroke: Some(self.stroke),
-                    stroke_width: 1.2 * k,
-                    alpha: 1.0,
-                    corner_radius: 6.0 * k,
-                    ..Default::default()
-                },
-            )?;
             let c = px(x, y);
             let (left, top) = (a.0.min(b.0), a.1.min(b.1));
             // the name: centred in a plain box, in the header above states
@@ -434,6 +475,7 @@ impl Geom for GeomDag {
         Box::new(StatDag {
             direction: self.direction,
             beliefs: self.beliefs(),
+            attrs: self.attrs(),
         })
     }
 
