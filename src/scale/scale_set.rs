@@ -99,6 +99,7 @@ impl ScaleSet {
                 | Aesthetic::To
                 | Aesthetic::Subgroup
                 | Aesthetic::Sets
+                | Aesthetic::Highlight
         ) {
             return;
         }

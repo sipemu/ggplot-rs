@@ -155,6 +155,8 @@ pub struct LayerParams {
     /// dag: the nodes table, as columns (`id`, `state`, `value`, optional
     /// `ref`): belief bars in the nodes' boxes.
     pub nodes: Option<Columns>,
+    /// dag: nodes singled out with a second outline (e.g. an adjustment set).
+    pub marked: Option<Vec<String>>,
     /// censor_marks: 0/1 censoring-indicator column.
     pub censor: Option<String>,
     /// sf / sf_text / sf_label / flow: map projection (see
@@ -214,6 +216,7 @@ impl LayerParams {
             direction,
             rankdir,
             nodes,
+            marked,
             censor,
             projection,
             target,
@@ -252,6 +255,7 @@ impl LayerParams {
             direction,
             rankdir,
             nodes,
+            marked,
             censor,
             projection,
             target,
@@ -1154,6 +1158,7 @@ const AES_NAMES: &[&str] = &[
     "from",
     "to",
     "subgroup",
+    "highlight",
     "open",
     "high",
     "low",
@@ -1199,6 +1204,7 @@ fn build_aes(map: &AesMap, available: &[String], ctx: &str) -> Result<Aes, Strin
             "from" => aes.from(col),
             "to" => aes.to(col),
             "subgroup" => aes.subgroup(col),
+            "highlight" => aes.highlight(col),
             "open" => aes.open(col),
             "high" => aes.high(col),
             "low" => aes.low(col),
@@ -1562,7 +1568,10 @@ pub fn add_geom(plot: GGPlot, geom: &str, p: &LayerParams) -> Result<GGPlot, Str
                 }
                 geom = geom.nodes(nodes);
             }
-            if p.rankdir.is_none() && p.nodes.is_none() {
+            if let Some(m) = &p.marked {
+                geom = geom.marked(m.iter().cloned());
+            }
+            if p.rankdir.is_none() && p.nodes.is_none() && p.marked.is_none() {
                 plot.geom_dag()
             } else {
                 plot.geom_dag_with(geom)
@@ -2228,6 +2237,28 @@ mod tests {
         ))
         .unwrap_err();
         assert!(e.contains("no 'value'"), "{e}");
+    }
+
+    #[test]
+    fn dag_highlight_and_marked() {
+        let svg = render(
+            r##"{ "data": { "a": ["z", "z", "x"], "b": ["x", "y", "y"], "h": [true, true, false] },
+                  "aes": { "from": "a", "to": "b", "highlight": "h" },
+                  "layers": [{ "geom": "dag", "params": { "marked": ["z"] } }] }"##,
+        )
+        .unwrap();
+        // two highlighted edges with their heads, the ring around z
+        let amber = svg.matches("#D97706").count();
+        assert!(
+            amber >= 5,
+            "highlight colour on 2 edges + 2 heads + ring: {amber}"
+        );
+        let plain = render(
+            r#"{ "data": { "a": ["z"], "b": ["x"] }, "aes": { "from": "a", "to": "b" },
+                 "layers": [{ "geom": "dag" }] }"#,
+        )
+        .unwrap();
+        assert!(!plain.contains("#D97706"));
     }
 
     #[test]

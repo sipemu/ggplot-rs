@@ -3,6 +3,10 @@
 //! with their name, edges as lines (through bends for edges that skip a
 //! layer) with an arrowhead at the child. A cycle is an error naming it.
 //!
+//! A mapped `highlight` draws the edges it flags (e.g. a back-door path) bold
+//! in `highlight_color`, the others faded; [`GeomDag::marked`] nodes (e.g.
+//! an adjustment set) get a second outline in that colour.
+//!
 //! With a nodes table ([`GeomDag::nodes`]), a node's box lists its states
 //! under its name (Netica / GeNIe belief bars): each state's name, a bar for
 //! its share and the share as a percentage, and a reference value (e.g. a
@@ -48,6 +52,11 @@ pub struct GeomDag {
     /// A belief bar's colour; the reference bar and the percentages are
     /// drawn in `stroke`.
     pub bar_color: (u8, u8, u8),
+    /// Nodes singled out (e.g. an adjustment set): a second outline around
+    /// the box, in `highlight_color`.
+    pub marked: Vec<String>,
+    /// Highlighted edges and marked nodes.
+    pub highlight_color: (u8, u8, u8),
 }
 
 impl Default for GeomDag {
@@ -61,6 +70,8 @@ impl Default for GeomDag {
             label_color: (17, 24, 39),
             nodes: None,
             bar_color: (37, 99, 235),
+            marked: Vec::new(),
+            highlight_color: (217, 119, 6),
         }
     }
 }
@@ -69,6 +80,12 @@ impl GeomDag {
     /// Layers left to right.
     pub fn left_right(mut self) -> Self {
         self.direction = Direction::LeftRight;
+        self
+    }
+
+    /// Single these nodes out with a second outline (see [`GeomDag::marked`]).
+    pub fn marked<S: Into<String>>(mut self, nodes: impl IntoIterator<Item = S>) -> Self {
+        self.marked = nodes.into_iter().map(Into::into).collect();
         self
     }
 
@@ -161,8 +178,10 @@ impl Geom for GeomDag {
         let is = |i: usize, p: &str| part[i].key_str() == p;
 
         // edges: rows of one edge are consecutive, source → target
-        let width = self.edge_width * k;
-        let head = arrow().kind(ArrowType::Closed).length(7.0 * k);
+        let lit_col = data.column("highlight");
+        // (points in px, first row, highlighted)
+        type Drawn = (Vec<(f64, f64)>, usize, bool);
+        let mut drawn: Vec<Drawn> = Vec::new();
         let mut i = 0;
         while i < data.nrows() {
             if !is(i, "edge") {
@@ -178,9 +197,23 @@ impl Geom for GeomDag {
                 }
                 i += 1;
             }
-            if pts.len() < 2 {
-                continue;
+            let lit = lit_col.is_some_and(|c| matches!(c[start], Value::Bool(true)));
+            if pts.len() >= 2 {
+                drawn.push((pts, start, lit));
             }
+        }
+        // with a highlight, the other edges fade and the path goes on top
+        let any_lit = drawn.iter().any(|d| d.2);
+        drawn.sort_by_key(|d| d.2);
+        for (pts, start, lit) in drawn {
+            let (color, alpha, width) = match (lit, any_lit) {
+                (true, _) => (self.highlight_color, 1.0, 2.0 * self.edge_width * k),
+                (false, true) => (self.edge_color, 0.3, self.edge_width * k),
+                (false, false) => (self.edge_color, 1.0, self.edge_width * k),
+            };
+            let head = arrow()
+                .kind(ArrowType::Closed)
+                .length(if lit { 8.5 } else { 7.0 } * k);
             let (f, t) = (super::tip_value(&from[start]), super::tip_value(&to[start]));
             super::set_mark(
                 backend,
@@ -192,15 +225,15 @@ impl Geom for GeomDag {
             backend.draw_line(
                 &pts,
                 &LineStyle {
-                    color: self.edge_color,
-                    alpha: 1.0,
+                    color,
+                    alpha,
                     width,
                     linetype: Linetype::Solid,
                     ..Default::default()
                 },
             )?;
             let hs = heads(&pts, &head, width);
-            draw_heads(backend, &hs, &head, self.edge_color, 1.0, width)?;
+            draw_heads(backend, &hs, &head, color, alpha, width)?;
             backend.set_mark_part(None);
         }
 
@@ -244,6 +277,21 @@ impl Geom for GeomDag {
                 Some(name.clone()),
                 None,
             );
+            if self.marked.contains(&name) {
+                let r = 4.0 * k;
+                backend.draw_rect(
+                    (a.0.min(b.0) - r, a.1.min(b.1) - r),
+                    (a.0.max(b.0) + r, a.1.max(b.1) + r),
+                    &RectStyle {
+                        fill: None,
+                        stroke: Some(self.highlight_color),
+                        stroke_width: 2.0 * k,
+                        alpha: 1.0,
+                        corner_radius: 10.0 * k,
+                        ..Default::default()
+                    },
+                )?;
+            }
             backend.draw_rect(
                 (a.0.min(b.0), a.1.min(b.1)),
                 (a.0.max(b.0), a.1.max(b.1)),

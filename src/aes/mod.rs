@@ -113,6 +113,9 @@ pub enum Aesthetic {
     /// Set combination of a row (`geom_venn`): one set name (`"A"`) or
     /// several joined by `&` (`"A&B"`). A label — no scale, no legend.
     Sets,
+    /// An edge on a highlighted path (`geom_dag`): true, a non-zero number,
+    /// or any text but `""`, `false`, `no`, `0`. A flag — no scale, no legend.
+    Highlight,
 }
 
 impl Aesthetic {
@@ -163,6 +166,7 @@ impl Aesthetic {
             Aesthetic::To => "to",
             Aesthetic::Subgroup => "subgroup",
             Aesthetic::Sets => "sets",
+            Aesthetic::Highlight => "highlight",
         }
     }
 }
@@ -465,6 +469,10 @@ impl Aes {
     /// Set combination of each row (`geom_venn`): `"A"`, `"A&B"`, …
     pub fn sets(self, col: &str) -> Self {
         self.push(col, Aesthetic::Sets)
+    }
+    /// Whether each edge is on a highlighted path (`geom_dag`).
+    pub fn highlight(self, col: &str) -> Self {
+        self.push(col, Aesthetic::Highlight)
     }
     /// Hierarchy parent of each row (`geom_treemap`).
     pub fn subgroup(self, col: &str) -> Self {
