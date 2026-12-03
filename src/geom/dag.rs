@@ -7,6 +7,8 @@
 //! through their scales (with a legend), e.g. a learned graph against a
 //! reference: `color` and `linetype` by a status column.
 //!
+//! A mapped `label` names an edge, set halfway along it on a halo.
+//!
 //! A mapped `highlight` draws the edges it flags (e.g. a back-door path) bold
 //! in `highlight_color`, the others faded; [`GeomDag::marked`] nodes (e.g.
 //! an adjustment set) get a second outline in that colour.
@@ -109,6 +111,25 @@ impl GeomDag {
     fn attrs(&self) -> indexmap::IndexMap<String, NodeAttr> {
         self.nodes.as_ref().map(node_attrs).unwrap_or_default()
     }
+}
+
+/// The point halfway along a polyline (by length).
+fn midpoint(pts: &[(f64, f64)]) -> (f64, f64) {
+    let seg = |w: &[(f64, f64)]| (w[1].0 - w[0].0).hypot(w[1].1 - w[0].1);
+    let total: f64 = pts.windows(2).map(seg).sum();
+    let mut left = total / 2.0;
+    for w in pts.windows(2) {
+        let d = seg(w);
+        if d > 0.0 && left <= d {
+            let t = left / d;
+            return (
+                w[0].0 + (w[1].0 - w[0].0) * t,
+                w[0].1 + (w[1].1 - w[0].1) * t,
+            );
+        }
+        left -= d;
+    }
+    pts.first().copied().unwrap_or((0.0, 0.0))
 }
 
 /// A share as the row's text: `36%`, `<1%` for a small non-zero share.
@@ -222,7 +243,12 @@ impl Geom for GeomDag {
             data.column("linewidth"),
             data.column("alpha"),
         );
+        let label_col = data.column("label");
+        let mut edge_labels: Vec<(String, (f64, f64))> = Vec::new();
         for (pts, start, lit) in drawn {
+            if let Some(l) = label_col.map(|c| &c[start]).filter(|v| !v.is_na()) {
+                edge_labels.push((l.key_str().into_owned(), midpoint(&pts)));
+            }
             // the edge's own style (mapped aesthetics), then the highlight
             let base = color_col
                 .and_then(|c| scales.map_color(&Aesthetic::Color, &c[start]))
@@ -280,6 +306,23 @@ impl Geom for GeomDag {
             bg_colour: None,
             bg_r: 0.0,
         };
+        // edge labels over the edges, on a halo, under the boxes
+        for (label, (lx, ly)) in edge_labels {
+            backend.draw_text(
+                &label,
+                (lx, ly + 0.36 * STATE_PX * k),
+                &TextStyle {
+                    bg_colour: Some(self.fill),
+                    bg_r: 2.0 * k,
+                    ..text(
+                        STATE_PX * k,
+                        self.stroke,
+                        TextAnchor::Middle,
+                        FontFace::Plain,
+                    )
+                },
+            )?;
+        }
         let states = self.beliefs();
         let attrs = self.attrs();
         for i in (0..data.nrows()).filter(|&i| is(i, "node")) {

@@ -6,6 +6,9 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- `geom_dag` edge labels (#525, slice 6): a mapped `label` names an edge
+  (from its first row), set halfway along it on a halo; the layout leaves
+  room for labels between layers.
 - `geom_dag` node attributes (#525, slice 5): the nodes table needs only `id`
   now (belief bars when it has `state` and `value`) and takes `shape` (`box`,
   `rect` for a decision, `diamond` for a utility, `double` for a deterministic
