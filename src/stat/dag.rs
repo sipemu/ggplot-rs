@@ -16,6 +16,9 @@
 //! its first row), e.g. a learned graph's edges by their status against a
 //! reference (`match`, `extra`, `missing`, `reversed`).
 //!
+//! A mapped `label` names an edge (from its first row; the layout leaves
+//! room for it between layers).
+//!
 //! A mapped `highlight` marks an edge as on a highlighted path (any of its
 //! rows truthy, see [`truthy`]).
 //!
@@ -371,12 +374,25 @@ impl Stat for StatDag {
                 }
             })
             .collect();
+        // an edge's label (from its first row): room for it between layers
+        let label_col = data.column("label");
+        let labels: Vec<Option<String>> = first
+            .iter()
+            .map(|&r| {
+                label_col
+                    .map(|c| &c[r])
+                    .filter(|v| !v.is_na())
+                    .map(|v| v.key_str().trim().to_string())
+                    .filter(|t| !t.is_empty())
+            })
+            .collect();
         let gedges: Vec<GraphEdge> = edges
             .iter()
-            .map(|&(from, to)| GraphEdge {
+            .zip(&labels)
+            .map(|(&(from, to), label)| GraphEdge {
                 from,
                 to,
-                label_w: None,
+                label_w: label.as_deref().map(crate::graph::edge_label_width),
             })
             .collect();
         let layout = layered(
@@ -461,6 +477,14 @@ impl Stat for StatDag {
                 v.extend(std::iter::repeat_n(col[first[e]].clone(), pts.len()));
             }
             out.add_column(c.into(), v);
+        }
+        if label_col.is_some() {
+            let mut v = vec![Value::Na; layout.nodes.len()];
+            for (label, pts) in labels.iter().zip(&layout.edges) {
+                let l = label.clone().map(Value::Str).unwrap_or(Value::Na);
+                v.extend(std::iter::repeat_n(l, pts.len()));
+            }
+            out.add_column("label".into(), v);
         }
         for (c, v) in [
             ("xmin", 0.0),
@@ -695,6 +719,49 @@ mod tests {
         let nodes = node_rows(&out);
         assert_eq!(nodes.len(), 5, "d, u, x only in the table are drawn too");
         assert_eq!(nodes["d"].2, 2, "pinned layer");
+    }
+
+    #[test]
+    fn edge_labels_come_from_the_first_row_and_widen_the_gap() {
+        let mut d = edges(&[("a", "b"), ("a", "b"), ("b", "c")]);
+        d.add_column(
+            "label".into(),
+            vec![
+                Value::Str("causes".into()),
+                Value::Str("x".into()),
+                Value::Na,
+            ],
+        );
+        let lr = |d: &DataFrame| {
+            StatDag {
+                direction: Direction::LeftRight,
+                ..Default::default()
+            }
+            .compute_group(d, &ScaleSet::new())
+        };
+        let out = lr(&d);
+        let (part, to, label) = (
+            out.column("part").unwrap(),
+            out.column("to").unwrap(),
+            out.column("label").unwrap(),
+        );
+        for i in 0..out.nrows() {
+            let want = (part[i].key_str() == "edge" && to[i].key_str() == "b").then_some("causes");
+            assert_eq!(
+                want,
+                (!label[i].is_na()).then(|| label[i].key_str()).as_deref()
+            );
+        }
+        let width = |o: &DataFrame| o.column("xmax").unwrap()[0].as_f64().unwrap();
+        let long = {
+            let mut d = edges(&[("a", "b"), ("b", "c")]);
+            d.add_column(
+                "label".into(),
+                vec![Value::Str("a rather long edge label".into()), Value::Na],
+            );
+            d
+        };
+        assert!(width(&lr(&long)) > width(&lr(&edges(&[("a", "b"), ("b", "c")]))));
     }
 
     #[test]

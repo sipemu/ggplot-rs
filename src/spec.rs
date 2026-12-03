@@ -2283,6 +2283,17 @@ mod tests {
     }
 
     #[test]
+    fn dag_edge_labels() {
+        let svg = render(
+            r#"{ "data": { "a": ["x", "y"], "b": ["y", "z"], "w": ["+0.8", null] },
+                 "aes": { "from": "a", "to": "b", "label": "w" },
+                 "layers": [{ "geom": "dag" }] }"#,
+        )
+        .unwrap();
+        assert_eq!(svg.matches(">+0.8<").count(), 1, "one labelled edge");
+    }
+
+    #[test]
     fn dag_highlight_and_marked() {
         let svg = render(
             r##"{ "data": { "a": ["z", "z", "x"], "b": ["x", "y", "y"], "h": [true, true, false] },
