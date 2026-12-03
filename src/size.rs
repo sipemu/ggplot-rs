@@ -140,6 +140,10 @@ pub struct PhysicalSize {
     pub height: Length,
     /// Dots per inch for raster output (default 300); vector output ignores it.
     pub dpi: f64,
+    /// Text and lines this many times their theme size on the same page
+    /// (default 1): the chart is laid out on a canvas `1 / scale` the size and
+    /// drawn back at full size.
+    pub scale: f64,
 }
 
 impl PhysicalSize {
@@ -148,7 +152,30 @@ impl PhysicalSize {
             width,
             height,
             dpi: 300.0,
+            scale: 1.0,
         }
+    }
+
+    /// Scale the text and lines together (1.2: 20 % larger), as `ggsave`'s
+    /// `scale` does, on a page of the same size.
+    pub fn with_scale(mut self, scale: f64) -> Self {
+        self.scale = scale;
+        self
+    }
+
+    /// The scale, 1 when it isn't a positive number.
+    fn k(&self) -> f64 {
+        if self.scale.is_finite() && self.scale > 0.0 {
+            self.scale
+        } else {
+            1.0
+        }
+    }
+
+    /// Is the output a canvas in pixels at its natural scale (the plain pixel
+    /// path)?
+    pub fn is_plain_pixels(&self) -> bool {
+        !self.width.is_physical() && self.k() == 1.0
     }
 
     pub fn with_dpi(mut self, dpi: f64) -> Self {
@@ -159,12 +186,11 @@ impl PhysicalSize {
     /// The layout canvas (whole units): points for a physical size, pixels
     /// for a pixel size. Both lengths must be of the same kind.
     pub fn canvas(&self) -> Result<(u32, u32), String> {
+        let k = self.k();
+        let whole = |v: f64| (v / k).round().max(1.0) as u32;
         match (self.width.to_pt(), self.height.to_pt()) {
-            (Some(w), Some(h)) => Ok((w.round().max(1.0) as u32, h.round().max(1.0) as u32)),
-            (None, None) => Ok((
-                self.width.value.round().max(1.0) as u32,
-                self.height.value.round().max(1.0) as u32,
-            )),
+            (Some(w), Some(h)) => Ok((whole(w), whole(h))),
+            (None, None) => Ok((whole(self.width.value), whole(self.height.value))),
             _ => {
                 Err("width and height must both be physical (cm, mm, in, pt) or both pixels".into())
             }
@@ -172,13 +198,14 @@ impl PhysicalSize {
     }
 
     /// Pixels per layout unit for raster output: dpi / 72 for a physical size,
-    /// 1 for a pixel size.
+    /// 1 for a pixel size, times the scale.
     pub fn raster_scale(&self) -> f64 {
-        if self.width.is_physical() && self.dpi.is_finite() && self.dpi > 0.0 {
+        let base = if self.width.is_physical() && self.dpi.is_finite() && self.dpi > 0.0 {
             self.dpi / 72.0
         } else {
             1.0
-        }
+        };
+        base * self.k()
     }
 }
 
@@ -215,5 +242,20 @@ mod tests {
         assert!(PhysicalSize::new(Length::cm(16.0), Length::px(600.0))
             .canvas()
             .is_err());
+        // scale 2: half the canvas, twice the pixels per unit — the same output
+        let s2 = s.with_scale(2.0);
+        assert_eq!(s2.canvas().unwrap(), (227, 106));
+        assert!((s2.raster_scale() - 600.0 / 72.0).abs() < 1e-12);
+        let px2 = px.with_scale(2.0);
+        assert_eq!(
+            (px2.canvas().unwrap(), px2.raster_scale()),
+            ((400, 300), 2.0)
+        );
+        assert!(px.is_plain_pixels() && !px2.is_plain_pixels() && !s.is_plain_pixels());
+        assert_eq!(
+            s.with_scale(0.0).canvas().unwrap(),
+            (454, 213),
+            "a bad scale is 1"
+        );
     }
 }

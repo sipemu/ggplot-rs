@@ -114,6 +114,8 @@ rows), `connect` (steps), `summary_hex` (summary of a `z` column per hexagon),
 - Size: `--width --height` (pixels; default 800×600), or physical for documents:
   `--width 16cm --height 7.5cm [--dpi 300]` (also `in`, `mm`, `pt`) — laid out in
   points, so text keeps its printed size; SVG/PDF carry the size, PNG gets the dpi.
+  `--scale 1.2` draws text and lines 20 % larger on the same page. A `--spec` may set
+  `width`/`height` (numbers in `units`, or `"16cm"`), `dpi` and `scale`; the flags win.
 
 ## Theming
 

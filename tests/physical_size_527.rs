@@ -100,3 +100,63 @@ fn ggsave_writes_physical_sizes() {
     assert!(text.contains(r#"width="4in" height="3in" viewBox="0 0 288 216""#));
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// The JSON spec (npm, CLI `--spec`) takes the same sizes.
+#[cfg(feature = "spec")]
+#[test]
+fn a_spec_takes_physical_sizes_units_and_scale() {
+    use ggplot_rs::spec::render_json;
+    let data = r#""data": {"x": [1, 2, 3], "y": [2, 4, 3]}, "layers": [{"geom": "line", "aes": {"x": "x", "y": "y"}}]"#;
+    let root = |svg: &str| svg[..svg.find('>').unwrap()].to_string();
+    let svg = render_json(&format!(
+        r#"{{{data}, "width": "16cm", "height": "7.5cm"}}"#
+    ))
+    .unwrap()
+    .0;
+    assert!(
+        root(&svg).contains(r#"width="16cm" height="7.5cm" viewBox="0 0 454 213""#),
+        "{}",
+        root(&svg)
+    );
+    let svg = render_json(&format!(
+        r#"{{{data}, "width": 4, "height": 3, "units": "in"}}"#
+    ))
+    .unwrap()
+    .0;
+    assert!(
+        root(&svg).contains(r#"width="4in" height="3in" viewBox="0 0 288 216""#),
+        "{}",
+        root(&svg)
+    );
+    // scale 2: the same page, half the canvas — text twice its theme size
+    let svg = render_json(&format!(
+        r#"{{{data}, "width": 4, "height": 3, "units": "in", "scale": 2}}"#
+    ))
+    .unwrap()
+    .0;
+    assert!(
+        root(&svg).contains(r#"width="4in" height="3in" viewBox="0 0 144 108""#),
+        "{}",
+        root(&svg)
+    );
+    // pixels as before
+    let svg = render_json(&format!(r#"{{{data}, "width": 500, "height": 300}}"#))
+        .unwrap()
+        .0;
+    assert!(
+        root(&svg).contains(r#"width="500" height="300" viewBox="0 0 500 300""#),
+        "{}",
+        root(&svg)
+    );
+    for bad in [
+        r#""width": "16furlongs""#,
+        r#""width": 4, "units": "ft""#,
+        r#""width": 0"#,
+        r#""units": "cm""#,
+    ] {
+        assert!(
+            render_json(&format!(r#"{{{data}, {bad}}}"#)).is_err(),
+            "{bad}"
+        );
+    }
+}

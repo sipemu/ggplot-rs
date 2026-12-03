@@ -103,6 +103,7 @@ const spec: PlotSpec = {
 | `layers[].position` | `identity`, `stack`, `fill`, `dodge`, `dodge2`, `jitter` or `nudge`. Use an object such as `{ type: 'dodge', width: 0.8 }` to set parameters. |
 | `layers[].stat` | `'identity'`, which plots values as given (e.g. `bar` with precomputed heights). |
 | `theme` | A preset name (`gray`, `bw`, `minimal`, `classic`, `dark`, `light`, `void`, `linedraw`) or a partial overlay. The overlay uses the same schema as the ggplot-rs CLI's `--theme-config` (`base`, `primary`, `palette`, per-element `title`/`axis_text_x`/`panel_grid_major` …). The default is `minimal`. |
+| `width`, `height`, `units`, `dpi`, `scale` | Pixels by default (640 × 400). For documents, a physical size: `width: '16cm'`, or numbers with `units: 'in'` (`pt`, `cm`, `mm`). The chart is then laid out in points, its text at the printed size, and the SVG carries `width="16cm"`. `scale: 1.2` draws text and lines 20 % larger; `dpi` is for raster output. |
 
 Some chart types need specific aesthetics: sankey and chord take `from`, `to`
 and `weight`; treemap takes `weight`, plus optional `subgroup` and `label`;

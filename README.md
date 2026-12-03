@@ -654,7 +654,7 @@ via `--aes NAME=COL`, `--geom` (repeatable — one layer each; `--list-geoms`),
 `yintercept=0`), `--position`, `--facet-wrap/--facet-grid/--facet-scales`,
 `--log-x/--log-y/--flip/--coord`, `--legend`,
 `--title/--subtitle/--xlab/--ylab/--caption`, `-o FILE`/`--stdout`,
-`--width/--height` (pixels, or a physical size such as `16cm` / `6.3in` with `--dpi`, default 300). Run `--describe` to list a source's columns and types.
+`--width/--height` (pixels, or a physical size such as `16cm` / `6.3in` with `--dpi`, default 300, and `--scale`). Run `--describe` to list a source's columns and types.
 
 The flags compile to the same JSON plot spec the npm package renders
 (`ggplot_rs::spec`, feature `spec`), so the CLI, npm and Rust reach the same
@@ -879,6 +879,10 @@ let size = PhysicalSize::new(Length::cm(16.0), Length::cm(7.5)).with_dpi(300.0);
 plot.save_sized("report.png", &size)?;   // 1892 × 888 px, text at print size
 let svg = plot.render_svg_sized(&size)?; // width="16cm" height="7.5cm"
 ```
+
+`with_scale(1.2)` draws the text and lines 20 % larger on the same page. The
+JSON spec (npm, CLI `--spec`) takes the same: `"width": "16cm"`, or numbers with
+`"units": "in"`, plus `"dpi"` and `"scale"`.
 
 Or render in memory — no temp files — which is what you want when serving charts
 from a web/MCP service:

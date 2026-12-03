@@ -170,10 +170,14 @@ struct Args {
     /// Height, as --width (both pixels or both physical).
     #[arg(long)]
     height: Option<String>,
-    /// Dots per inch for a PNG at a physical size (default 300); SVG and PDF
-    /// carry the size itself.
-    #[arg(long, default_value_t = 300.0)]
-    dpi: f64,
+    /// Dots per inch for a PNG at a physical size (default 300, or the
+    /// spec's); SVG and PDF carry the size itself.
+    #[arg(long)]
+    dpi: Option<f64>,
+    /// Text and lines this many times their theme size on the same page
+    /// (default 1, or the spec's), as ggsave's `scale`.
+    #[arg(long)]
+    scale: Option<f64>,
 }
 
 fn main() {
@@ -221,23 +225,24 @@ fn run() -> Result<(), String> {
         Some(c) => spec::build_plot_with_data(&spec, c)?,
         None => spec::build_plot(&spec)?,
     };
-    let length =
-        |flag: &Option<String>, spec: Option<u32>, default: u32| -> Result<Length, String> {
-            match flag {
-                Some(v) => v.parse::<Length>(),
-                None => Ok(Length::px(spec.unwrap_or(default) as f64)),
-            }
-        };
+    // the flags win over the spec's size, the spec's over 800 × 600 px
+    let from_spec = spec.physical_size()?;
+    let length = |flag: &Option<String>, set: bool, spec: Length, default: f64| match flag {
+        Some(v) => v.parse::<Length>(),
+        None if set => Ok(spec),
+        None => Ok(Length::px(default)),
+    };
     let size = PhysicalSize::new(
-        length(&args.width, spec.width, 800)?,
-        length(&args.height, spec.height, 600)?,
+        length(&args.width, spec.width.is_some(), from_spec.width, 800.0)?,
+        length(&args.height, spec.height.is_some(), from_spec.height, 600.0)?,
     )
-    .with_dpi(args.dpi);
+    .with_dpi(args.dpi.unwrap_or(from_spec.dpi))
+    .with_scale(args.scale.unwrap_or(from_spec.scale));
     let (width, height) = size.canvas()?;
 
     // 4. Render.
     if args.stdout {
-        let svg = if size.width.is_physical() {
+        let svg = if !size.is_plain_pixels() {
             plot.render_svg_sized(&size)
         } else {
             plot.render_svg_with_size(width, height)

@@ -44,6 +44,15 @@ pub type Columns = BTreeMap<String, Vec<J>>;
 /// Aesthetic → column name.
 pub type AesMap = BTreeMap<String, String>;
 
+/// A spec's `width` / `height`: a number (pixels, or `units`) or a length
+/// with its unit (`"16cm"`).
+#[derive(Deserialize, Clone, Debug, PartialEq)]
+#[serde(untagged)]
+pub enum SizeValue {
+    Number(f64),
+    Text(String),
+}
+
 #[derive(Deserialize, Default)]
 #[serde(deny_unknown_fields)]
 pub struct PlotSpec {
@@ -65,8 +74,17 @@ pub struct PlotSpec {
     /// Per-aesthetic guides: `{"fill": "none", "color": {"title": "…"}}`.
     #[serde(default)]
     pub guides: BTreeMap<String, GuideSpec>,
-    pub width: Option<u32>,
-    pub height: Option<u32>,
+    /// Pixels (a number, default 640 × 400) or a physical length (`"16cm"`,
+    /// `"6.3in"`; #527). A number is in `units` when given.
+    pub width: Option<SizeValue>,
+    pub height: Option<SizeValue>,
+    /// The unit of a bare `width` / `height` number: `px` (default), `pt`,
+    /// `in`, `cm`, `mm`.
+    pub units: Option<String>,
+    /// Dots per inch for raster output at a physical size (default 300).
+    pub dpi: Option<f64>,
+    /// Text and lines this many times their theme size (default 1).
+    pub scale: Option<f64>,
     /// Tag axes, grid, legend, strips and titles with semantic CSS classes
     /// (`gg-axis-text`, `gg-legend-key`, …; #465).
     pub svg_classes: Option<bool>,
@@ -645,9 +663,9 @@ pub fn render_json(spec_json: &str) -> Result<(String, Vec<String>), String> {
 }
 
 pub fn render_spec(spec: PlotSpec) -> Result<(String, Vec<String>), String> {
-    let (width, height) = spec.size()?;
+    let size = spec.physical_size()?;
     build_plot(&spec)?
-        .render_svg_native_with_warnings(width, height)
+        .render_svg_sized_with_warnings(&size)
         .map_err(|e| format!("render failed: {e}"))
 }
 
@@ -657,13 +675,46 @@ pub fn parse(spec_json: &str) -> Result<PlotSpec, String> {
 }
 
 impl PlotSpec {
-    /// Output size in pixels (default 640 × 400).
+    /// The layout canvas (default 640 × 400 px; points for a physical size).
     pub fn size(&self) -> Result<(u32, u32), String> {
-        let (width, height) = (self.width.unwrap_or(640), self.height.unwrap_or(400));
-        if width == 0 || height == 0 {
-            return Err("width and height must be positive".into());
-        }
-        Ok((width, height))
+        self.physical_size()?.canvas()
+    }
+
+    /// The output size (#527): `width` / `height` as numbers in `units`
+    /// (default pixels) or as lengths (`"16cm"`), with `dpi` and `scale`.
+    pub fn physical_size(&self) -> Result<crate::size::PhysicalSize, String> {
+        use crate::size::{Length, PhysicalSize, Unit};
+        let unit = match self.units.as_deref() {
+            None => Unit::Px,
+            Some(u) => {
+                format!("1{u}")
+                    .parse::<Length>()
+                    .map_err(|_| format!("units: '{u}' is not px, pt, in, cm or mm"))?
+                    .unit
+            }
+        };
+        let length = |name: &str, v: &Option<SizeValue>, default: f64| -> Result<Length, String> {
+            match v {
+                None if unit == Unit::Px => Ok(Length::px(default)),
+                None => Err(format!(
+                    "{name} is needed with units '{}'",
+                    self.units.as_deref().unwrap_or("")
+                )),
+                Some(SizeValue::Number(n)) if n.is_finite() && *n > 0.0 => {
+                    Ok(Length::new(*n, unit))
+                }
+                Some(SizeValue::Number(_)) => Err("width and height must be positive".into()),
+                Some(SizeValue::Text(t)) => t.parse::<Length>().map_err(|e| format!("{name}: {e}")),
+            }
+        };
+        let size = PhysicalSize::new(
+            length("width", &self.width, 640.0)?,
+            length("height", &self.height, 400.0)?,
+        )
+        .with_dpi(self.dpi.unwrap_or(300.0))
+        .with_scale(self.scale.unwrap_or(1.0));
+        size.canvas()?;
+        Ok(size)
     }
 }
 

@@ -4188,11 +4188,29 @@ impl GGPlot {
     /// [`render_svg_native_with_size`](Self::render_svg_native_with_size).
     pub fn render_svg_sized(self, size: &crate::size::PhysicalSize) -> Result<String, GGError> {
         let (w, h) = size.canvas().map_err(GGError::ValidationError)?;
-        let mut backend = self.render_native(w, h)?.0;
-        if size.width.is_physical() {
+        Ok(self.render_svg_sized_inner(size, w, h)?.0)
+    }
+
+    /// [`render_svg_sized`](Self::render_svg_sized) plus the build warnings.
+    pub fn render_svg_sized_with_warnings(
+        self,
+        size: &crate::size::PhysicalSize,
+    ) -> Result<(String, Vec<String>), GGError> {
+        let (w, h) = size.canvas().map_err(GGError::ValidationError)?;
+        self.render_svg_sized_inner(size, w, h)
+    }
+
+    fn render_svg_sized_inner(
+        self,
+        size: &crate::size::PhysicalSize,
+        w: u32,
+        h: u32,
+    ) -> Result<(String, Vec<String>), GGError> {
+        let (mut backend, warnings, _) = self.render_native(w, h)?;
+        if !size.is_plain_pixels() {
             backend.set_physical_size(size.width.to_string(), size.height.to_string());
         }
-        Ok(backend.finish())
+        Ok((backend.finish(), warnings))
     }
 
     /// Like [`render_svg_native_with_size`](Self::render_svg_native_with_size),
@@ -5550,7 +5568,7 @@ impl GGPlot {
     #[cfg(all(feature = "plotters", not(target_arch = "wasm32")))]
     pub fn save_sized(self, path: &str, size: &crate::size::PhysicalSize) -> Result<(), GGError> {
         let (w, h) = size.canvas().map_err(GGError::ValidationError)?;
-        if !size.width.is_physical() {
+        if size.is_plain_pixels() {
             return self.save_with_size(path, w, h);
         }
         let ext = path.rsplit('.').next().unwrap_or("svg").to_lowercase();

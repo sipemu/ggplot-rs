@@ -5,6 +5,22 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.70.0] — 2026-12-03
+
+### Added
+- `PhysicalSize::with_scale` (#527, ggsave's `scale`): text and lines this many
+  times their theme size on the same page. The canvas is `1 / scale` the size and
+  drawn back at full size. CLI `--scale`.
+- The JSON spec (npm `render`, CLI `--spec`) takes physical sizes: `width` /
+  `height` as a number in `units` (`px` by default; `pt`, `in`, `cm`, `mm`) or as
+  a length (`"16cm"`), plus `dpi` and `scale`. `GGPlot::render_svg_sized_with_warnings`.
+  The CLI's flags win over the spec's size.
+
+### Changed
+- `spec::PlotSpec::width` / `height` are `Option<SizeValue>` (a number or a
+  length string) instead of `Option<u32>`, and `PhysicalSize` has a `scale`
+  field. Both are breaking for code that builds these structs field by field.
+
 ## [0.69.0] — 2026-12-03
 
 ### Added
