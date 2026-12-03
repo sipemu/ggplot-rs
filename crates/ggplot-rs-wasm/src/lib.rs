@@ -81,6 +81,9 @@ export interface LayerParams {
   direction?: string;
   /** dag: which way the layers run, "tb" (top to bottom, default) or "lr". */
   rankdir?: "tb" | "lr" | "TB" | "LR";
+  /** dag: the nodes table as columns, one row per state: belief bars in the
+   *  boxes (`value` as shares of the node; `ref`, e.g. a prior, faint behind). */
+  nodes?: { id: (string | number)[]; state: (string | number)[]; value: number[]; ref?: number[] };
   /** censor_marks (required): 0/1 censoring-indicator column. */
   censor?: string;
   /** sf / sf_text / sf_label / flow: map projection (default "platecarree"). */

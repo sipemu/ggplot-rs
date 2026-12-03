@@ -88,7 +88,7 @@ Keys: `bins` (histogram), `method` (`lm`/`loess`) `span` `se` (smooth),
 `yintercept` `xintercept` `slope` `intercept` (reference lines), `levels`
 (sunburst/icicle), `rows` (waffle/parliament), `box_size` `reversal`
 (renko/point_figure), `shape` (tilemap: square/hexagon/circle/diamond), `speed`
-`direction` (windbarb columns), `rankdir` (dag: tb/lr), `censor` (censor_marks column), `projection`
+`direction` (windbarb columns), `rankdir` (dag: tb/lr), `nodes` (dag belief bars: JSON columns `{"id":[..],"state":[..],"value":[..],"ref":[..]}`), `censor` (censor_marks column), `projection`
 (spatial), `target` `ranges` (bullet), `notch` `varwidth` `coef` `outliers`
 `staplewidth` (boxplot), `trim` `scale` (`area`/`count`/`width`) `quantiles`
 `bw` `adjust` (violin), `connection` (stat connect: `hv`/`vh`/`mid`/`linear`),

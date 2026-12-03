@@ -1246,7 +1246,8 @@ fn network() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
-/// The "asia" Bayesian network (Lauritzen & Spiegelhalter 1988) as a layered DAG (`geom_dag`).
+/// The "asia" Bayesian network (Lauritzen & Spiegelhalter 1988) as a layered DAG (`geom_dag`)
+/// with belief bars: each node's chance after a positive x-ray, the prior behind it in grey.
 fn dag() -> Result<(), Box<dyn std::error::Error>> {
     let df = df! {
         "from" => ["visit to Asia", "smoking", "smoking", "tuberculosis", "lung cancer",
@@ -1254,11 +1255,35 @@ fn dag() -> Result<(), Box<dyn std::error::Error>> {
         "to" => ["tuberculosis", "lung cancer", "bronchitis", "tub or cancer", "tub or cancer",
                  "x-ray", "dyspnoea", "dyspnoea"],
     }?;
+    // P(yes) in %, exact by enumeration over the network's tables
+    let nodes = [
+        ("visit to Asia", 1.3, 1.0),
+        ("tuberculosis", 9.2, 1.0),
+        ("smoking", 68.8, 50.0),
+        ("lung cancer", 48.9, 5.5),
+        ("bronchitis", 50.6, 45.0),
+        ("tub or cancer", 57.6, 6.5),
+        ("x-ray", 100.0, 11.0),
+        ("dyspnoea", 64.1, 43.6),
+    ];
+    let (mut id, mut state, mut value, mut prior) = (vec![], vec![], vec![], vec![]);
+    for (name, after, before) in nodes {
+        for (s, a, b) in [
+            ("yes", after, before),
+            ("no", 100.0 - after, 100.0 - before),
+        ] {
+            id.push(name);
+            state.push(s);
+            value.push(a);
+            prior.push(b);
+        }
+    }
+    let nodes = df! { "id" => id, "state" => state, "value" => value, "ref" => prior }?;
     GGPlot::new(df)
         .aes(Aes::new().from("from").to("to"))
-        .geom_dag()
+        .geom_dag_with(GeomDag::default().nodes(nodes))
         .title("Directed acyclic graph")
-        .subtitle("The \"asia\" Bayesian network, parents above their children")
+        .subtitle("The \"asia\" Bayesian network after a positive x-ray (grey: before)")
         .theme_void()
         .save_with_size(&out("dag"), W, H)?;
     Ok(())

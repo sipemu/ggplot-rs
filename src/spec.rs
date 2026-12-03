@@ -152,6 +152,9 @@ pub struct LayerParams {
     /// dag: which way the layers run, `"tb"` (top to bottom, the default)
     /// or `"lr"` (left to right), as Graphviz's `rankdir`.
     pub rankdir: Option<String>,
+    /// dag: the nodes table, as columns (`id`, `state`, `value`, optional
+    /// `ref`): belief bars in the nodes' boxes.
+    pub nodes: Option<Columns>,
     /// censor_marks: 0/1 censoring-indicator column.
     pub censor: Option<String>,
     /// sf / sf_text / sf_label / flow: map projection (see
@@ -210,6 +213,7 @@ impl LayerParams {
             speed,
             direction,
             rankdir,
+            nodes,
             censor,
             projection,
             target,
@@ -247,6 +251,7 @@ impl LayerParams {
             speed,
             direction,
             rankdir,
+            nodes,
             censor,
             projection,
             target,
@@ -1539,13 +1544,30 @@ pub fn add_geom(plot: GGPlot, geom: &str, p: &LayerParams) -> Result<GGPlot, Str
         "chord" => plot.geom_chord(),
         "arcdiagram" => plot.geom_arcdiagram(),
         "network" => plot.geom_network(),
-        "dag" => match p.rankdir.as_deref().map(str::to_ascii_lowercase).as_deref() {
-            None | Some("tb") | Some("top_bottom") => plot.geom_dag(),
-            Some("lr") | Some("left_right") => {
-                plot.geom_dag_with(crate::geom::dag::GeomDag::default().left_right())
+        "dag" => {
+            let mut geom = crate::geom::dag::GeomDag::default();
+            match p.rankdir.as_deref().map(str::to_ascii_lowercase).as_deref() {
+                None | Some("tb") | Some("top_bottom") => {}
+                Some("lr") | Some("left_right") => geom = geom.left_right(),
+                Some(o) => return Err(format!("unknown dag rankdir '{o}' (expected tb or lr)")),
             }
-            Some(o) => return Err(format!("unknown dag rankdir '{o}' (expected tb or lr)")),
-        },
+            if let Some(nodes) = &p.nodes {
+                let nodes = columns(nodes).map_err(|e| format!("dag params.nodes: {e}"))?;
+                for c in ["id", "state", "value"] {
+                    if !nodes.iter().any(|(k, _)| k == c) {
+                        return Err(format!(
+                            "dag params.nodes needs columns id, state and value (no '{c}')"
+                        ));
+                    }
+                }
+                geom = geom.nodes(nodes);
+            }
+            if p.rankdir.is_none() && p.nodes.is_none() {
+                plot.geom_dag()
+            } else {
+                plot.geom_dag_with(geom)
+            }
+        }
         "stream" => plot.geom_stream(),
         "candlestick" => plot.geom_candlestick(),
         "ohlc" => plot.geom_ohlc(),
@@ -2194,6 +2216,18 @@ mod tests {
         assert!(render(&spec(r#", "params": { "rankdir": "LR" }"#)).is_ok());
         let e = render(&spec(r#", "params": { "rankdir": "up" }"#)).unwrap_err();
         assert!(e.contains("unknown dag rankdir 'up'"), "{e}");
+        let nodes = r#", "params": { "nodes": { "id": ["x", "x"], "state": ["yes", "no"],
+                                               "value": [0.3, 0.7], "ref": [0.5, 0.5] } }"#;
+        let svg = render(&spec(nodes)).unwrap();
+        assert!(
+            svg.contains(">30%<") && svg.contains(">70%<"),
+            "belief rows drawn"
+        );
+        let e = render(&spec(
+            r#", "params": { "nodes": { "id": ["x"], "state": ["yes"] } }"#,
+        ))
+        .unwrap_err();
+        assert!(e.contains("no 'value'"), "{e}");
     }
 
     #[test]
