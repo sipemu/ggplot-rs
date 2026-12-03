@@ -17,7 +17,7 @@ the crate's test suite, so it matches the published API.
 
 ```toml
 [dependencies]
-ggplot-rs = "0.68"            # defaults: polars input + plotters PNG/SVG files
+ggplot-rs = "0.69"            # defaults: polars input + plotters PNG/SVG files
 # Lean, no polars/plotters (self-contained SVG only, also builds for wasm32):
 # ggplot-rs = { version = "0.60", default-features = false, features = ["sf"] }
 ```
@@ -198,7 +198,8 @@ true)`, and the summary functions `mean_se(&y, 1.0)`, `mean_cl_normal(&y, 0.95)`
 | `render_svg_native()` / `_with_size(w, h)` | nothing | SVG `String` (self-contained backend; wasm-ok) |
 | `render_svg_native_with_warnings(w, h)` | nothing | `(svg, Vec<String>)` — dropped rows, empty stats |
 | `save("p.png")` / `save_with_size(path, w, h)` | `plotters` | file; format from extension (svg/png/jpg/…) |
-| `ggsave(path, w_in, h_in, dpi)` | `plotters` | file at physical size |
+| `ggsave(path, w_in, h_in, dpi)` | `plotters` | file at physical size: laid out in points, text at its printed size |
+| `save_sized(path, &PhysicalSize)` / `render_svg_sized` / `render_png_sized` / `render_pdf_sized` | `plotters` / nothing / `canvas` / `pdf` | `PhysicalSize::new(Length::cm(16.0), Length::cm(7.5)).with_dpi(300.0)`: SVG `width="16cm"`, PDF page, PNG at the dpi |
 | `render_png_with_size(w, h)` | `plotters` | PNG bytes (serve over HTTP, no temp file) |
 | `build()` | nothing | computed layer data, like R's `ggplot_build()` |
 

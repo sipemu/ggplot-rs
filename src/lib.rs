@@ -19,6 +19,7 @@ pub mod prelude;
 pub mod render;
 pub(crate) mod rng;
 pub mod scale;
+pub mod size;
 #[cfg(feature = "sf")]
 pub mod spatial;
 #[cfg(feature = "spec")]

@@ -1,6 +1,6 @@
 [package]
 name = "ggplot-rs"
-version = "0.68.0"
+version = "0.69.0"
 edition = "2021"
 # Only the explicit [[bin]] below is a binary; src/bin/load.rs is its module.
 autobins = false
@@ -82,8 +82,9 @@ ab_glyph = { version = "0.2", optional = true }
 default = ["polars", "plotters"]
 polars = ["dep:polars"]
 # plotters-backed renderers: `render_svg`, `render_png`, `save`/`save_with_size`,
-# `ggsave`, `ggarrange_png`. Implies `png`.
-plotters = ["dep:plotters", "png"]
+# `ggsave`, `ggarrange_png`. Implies `png` and `canvas` (`ggsave` / `save_sized`
+# draw a PNG at a dpi through the raster backend, #527; no extra crates).
+plotters = ["dep:plotters", "png", "canvas"]
 # PNG encoding via the `image` crate (used by `plotters` and `canvas`).
 png = ["dep:image"]
 # Zero-copy-friendly input path for Arrow-native producers (e.g. DuckDB).

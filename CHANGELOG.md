@@ -5,6 +5,26 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.69.0] — 2026-12-03
+
+### Added
+- Physical output sizes (#527), as ggplot2's `ggsave`: `size::{Length, Unit,
+  PhysicalSize}` (`"16cm".parse()`, `Length::inches(6.3)`, …) and
+  `render_svg_sized`, `render_png_sized` (feature `canvas`), `render_pdf_sized`
+  (feature `pdf`) and `save_sized`. The chart is laid out in points, so the
+  theme's sizes are printed sizes. An SVG carries `width="16cm" height="7.5cm"`
+  over its `viewBox`, and a PDF page is that size. A PNG has `dpi / 72` pixels
+  per point: doubling the dpi doubles the pixels and keeps the text on the
+  page. CLI: `--width 16cm --height 7.5cm --dpi 300` (a bare number stays
+  pixels).
+
+### Changed
+- `ggsave(path, w_in, h_in, dpi)` now lays the chart out at its physical size.
+  Before, it rendered `w_in × dpi` pixels with text in pixels, so the text
+  shrank as the dpi grew.
+- The `plotters` feature implies `canvas` (no new crates: `ab_glyph` was
+  already in the tree), which `ggsave` and `save_sized` use for PNG.
+
 ## [0.68.0] — 2026-12-03
 
 ### Added

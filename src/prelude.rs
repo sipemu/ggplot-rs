@@ -192,5 +192,6 @@ pub use crate::helpers::{
 pub use crate::position::dodge::position_dodge;
 pub use crate::position::fill::position_fill;
 pub use crate::position::stack::position_stack;
+pub use crate::size::{Length, PhysicalSize, Unit};
 pub use crate::stat::ecdf::StatEcdfBand;
 pub use crate::stat::qq::{QQBandType, QQDistribution, StatQQBand, StatQQDist, StatQQLineDist};

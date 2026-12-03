@@ -14,6 +14,7 @@
 //!   ggplot-rs --parquet data.parquet --describe    # list columns + types
 
 use clap::Parser;
+use ggplot_rs::size::{Length, PhysicalSize};
 use ggplot_rs::spec::{
     self, CoordSpec, FacetSpec, LayerParams, LayerSpec, LegendSpec, PlotSpec, PositionScaleSpec,
     PositionSpec, ThemeSpec,
@@ -161,12 +162,18 @@ struct Args {
     /// Write SVG to stdout instead of a file.
     #[arg(long)]
     stdout: bool,
-    /// Width in pixels (default 800, or the spec's).
+    /// Width: pixels (`800`, the default, or the spec's) or a physical
+    /// length (`16cm`, `6.3in`, `160mm`, `450pt`) — then the chart is laid
+    /// out in points, the theme's text at its printed size (#527).
     #[arg(long)]
-    width: Option<u32>,
-    /// Height in pixels (default 600, or the spec's).
+    width: Option<String>,
+    /// Height, as --width (both pixels or both physical).
     #[arg(long)]
-    height: Option<u32>,
+    height: Option<String>,
+    /// Dots per inch for a PNG at a physical size (default 300); SVG and PDF
+    /// carry the size itself.
+    #[arg(long, default_value_t = 300.0)]
+    dpi: f64,
 }
 
 fn main() {
@@ -214,21 +221,35 @@ fn run() -> Result<(), String> {
         Some(c) => spec::build_plot_with_data(&spec, c)?,
         None => spec::build_plot(&spec)?,
     };
-    let width = args.width.or(spec.width).unwrap_or(800);
-    let height = args.height.or(spec.height).unwrap_or(600);
+    let length =
+        |flag: &Option<String>, spec: Option<u32>, default: u32| -> Result<Length, String> {
+            match flag {
+                Some(v) => v.parse::<Length>(),
+                None => Ok(Length::px(spec.unwrap_or(default) as f64)),
+            }
+        };
+    let size = PhysicalSize::new(
+        length(&args.width, spec.width, 800)?,
+        length(&args.height, spec.height, 600)?,
+    )
+    .with_dpi(args.dpi);
+    let (width, height) = size.canvas()?;
 
     // 4. Render.
     if args.stdout {
-        let svg = plot
-            .render_svg_with_size(width, height)
-            .map_err(|e| format!("render failed: {e:?}"))?;
+        let svg = if size.width.is_physical() {
+            plot.render_svg_sized(&size)
+        } else {
+            plot.render_svg_with_size(width, height)
+        }
+        .map_err(|e| format!("render failed: {e:?}"))?;
         print!("{svg}");
     } else {
         let out = args
             .output
             .as_deref()
             .ok_or("provide -o <file> or --stdout")?;
-        plot.save_with_size(out, width, height)
+        plot.save_sized(out, &size)
             .map_err(|e| format!("save failed: {e:?}"))?;
         eprintln!("wrote {out}");
     }

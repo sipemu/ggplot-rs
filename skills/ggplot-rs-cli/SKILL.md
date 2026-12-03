@@ -111,7 +111,9 @@ rows), `connect` (steps), `summary_hex` (summary of a `z` column per hexagon),
 - Labels: `--title --subtitle --xlab --ylab --caption`. Axis titles are not
   filled from column names — pass `--xlab`/`--ylab` when you want them.
 - `--legend right|left|top|bottom|none|inside`.
-- Size: `--width --height` (pixels; default 800×600).
+- Size: `--width --height` (pixels; default 800×600), or physical for documents:
+  `--width 16cm --height 7.5cm [--dpi 300]` (also `in`, `mm`, `pt`) — laid out in
+  points, so text keeps its printed size; SVG/PDF carry the size, PNG gets the dpi.
 
 ## Theming
 

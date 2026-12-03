@@ -29,6 +29,9 @@ pub struct SvgBackend {
     /// Geom of the layer being drawn (see [`DrawBackend::set_mark_geom`]).
     mark_geom: Option<String>,
     root_attrs: Vec<(String, String)>,
+    /// #527: the root's `width` / `height` as physical lengths (`16cm`); the
+    /// `viewBox` stays the canvas.
+    physical: Option<(String, String)>,
     warnings: Vec<String>,
     /// Emit the root `data-plot` panel rect (off for composite pages, whose
     /// root is not a single panel).
@@ -119,6 +122,7 @@ impl SvgBackend {
             mark_attrs: Vec::new(),
             mark_geom: None,
             root_attrs: Vec::new(),
+            physical: None,
             warnings: Vec::new(),
             plot_attr: true,
             formatted_values: false,
@@ -305,6 +309,13 @@ impl SvgBackend {
     /// Add extra attributes to the root `<svg>` element (e.g. the
     /// `data-domain` family from [`root_data_attrs`]). Names must be plain
     /// attribute names; values are escaped on output.
+    /// #527: write the root's `width` and `height` as these lengths (e.g.
+    /// `16cm`, `7.5cm`), so a document embeds the chart at that size; the
+    /// `viewBox` stays the canvas the chart was laid out on.
+    pub fn set_physical_size(&mut self, width: String, height: String) {
+        self.physical = Some((width, height));
+    }
+
     pub fn set_root_attrs(&mut self, attrs: Vec<(String, String)>) {
         self.root_attrs = attrs;
     }
@@ -667,8 +678,12 @@ impl SvgBackend {
         if self.svg_desc.is_some() {
             access.push_str(&format!(" aria-describedby=\"{}-desc\"", self.id_prefix));
         }
+        let (pw, ph) = match &self.physical {
+            Some((pw, ph)) => (pw.clone(), ph.clone()),
+            None => (w.to_string(), h.to_string()),
+        };
         format!(
-            "<svg {prefix}width=\"{w}\" height=\"{h}\" viewBox=\"0 0 {w} {h}\"{plot}{access}{extra}>"
+            "<svg {prefix}width=\"{pw}\" height=\"{ph}\" viewBox=\"0 0 {w} {h}\"{plot}{access}{extra}>"
         )
     }
 

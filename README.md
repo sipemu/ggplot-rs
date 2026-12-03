@@ -654,7 +654,7 @@ via `--aes NAME=COL`, `--geom` (repeatable — one layer each; `--list-geoms`),
 `yintercept=0`), `--position`, `--facet-wrap/--facet-grid/--facet-scales`,
 `--log-x/--log-y/--flip/--coord`, `--legend`,
 `--title/--subtitle/--xlab/--ylab/--caption`, `-o FILE`/`--stdout`,
-`--width/--height`. Run `--describe` to list a source's columns and types.
+`--width/--height` (pixels, or a physical size such as `16cm` / `6.3in` with `--dpi`, default 300). Run `--describe` to list a source's columns and types.
 
 The flags compile to the same JSON plot spec the npm package renders
 (`ggplot_rs::spec`, feature `spec`), so the CLI, npm and Rust reach the same
@@ -867,6 +867,17 @@ The remaining methods need the `plotters` feature (on by default). Save to a fil
 plot.save("out.svg")?;              // 800x600 default
 plot.save_with_size("out.png", 1200, 800)?;
 plot.ggsave("out.png", 6.0, 4.0, 150.0)?; // width_in, height_in, dpi
+```
+
+For documents, size the chart physically (#527): it is laid out in points, so
+the theme's text keeps its printed size (11 pt base) at any dpi. An SVG carries
+`width="16cm"` over its `viewBox`, a PDF page is that size, a PNG has
+`dpi / 72` pixels per point:
+
+```rust
+let size = PhysicalSize::new(Length::cm(16.0), Length::cm(7.5)).with_dpi(300.0);
+plot.save_sized("report.png", &size)?;   // 1892 × 888 px, text at print size
+let svg = plot.render_svg_sized(&size)?; // width="16cm" height="7.5cm"
 ```
 
 Or render in memory — no temp files — which is what you want when serving charts
