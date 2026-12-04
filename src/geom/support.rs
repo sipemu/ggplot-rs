@@ -11,9 +11,11 @@ use crate::scale::{Scale, ScaleSet};
 /// and `linetype` (whichever exist), in first-appearance order. A frame
 /// without any of these columns is one group.
 pub(crate) fn row_groups(data: &DataFrame) -> Vec<Vec<usize>> {
+    // A continuous colour / fill shades a series, it doesn't split it
+    // (ggplot2 groups by discrete variables only).
     let cols: Vec<&[Value]> = ["group", "color", "fill", "linetype"]
         .iter()
-        .filter_map(|c| data.column(c))
+        .filter_map(|&c| data.column(c).filter(|v| c == "group" || is_discrete(v)))
         .collect();
     let n = data.nrows();
     if cols.is_empty() {
@@ -30,6 +32,13 @@ pub(crate) fn row_groups(data: &DataFrame) -> Vec<Vec<usize>> {
         groups.entry(key).or_default().push(i);
     }
     groups.into_values().collect()
+}
+
+/// Does a column hold categories (any string or boolean) rather than numbers?
+pub(crate) fn is_discrete(values: &[Value]) -> bool {
+    values
+        .iter()
+        .any(|v| matches!(v, Value::Str(_) | Value::Bool(_)))
 }
 
 /// Maps a row's x to a normalized panel position, honouring a dodge offset

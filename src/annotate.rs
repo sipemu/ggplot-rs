@@ -165,3 +165,74 @@ impl Annotation {
         }
     }
 }
+
+/// Which axis a [`Band`] spans.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BandAxis {
+    /// A vertical band between two x positions, over the panel's full height.
+    X,
+    /// A horizontal band between two y positions, over the panel's full width.
+    Y,
+}
+
+/// A shaded region of the panel background — a phase, a regime, a target
+/// range (ggplot2's `annotate("rect", ymin = -Inf, ymax = Inf)` drawn first).
+/// Drawn over the panel background and gridlines, under the data, in every
+/// facet panel. Positions are in data units (a date axis: seconds since
+/// 1970-01-01).
+#[derive(Clone, Debug)]
+pub struct Band {
+    pub axis: BandAxis,
+    pub from: f64,
+    pub to: f64,
+    pub fill: (u8, u8, u8),
+    pub alpha: f64,
+    /// Optional text drawn in the band's top-left corner.
+    pub label: Option<String>,
+}
+
+impl Band {
+    /// The default fill: a light grey, as `annotate("rect")`.
+    pub const DEFAULT_FILL: (u8, u8, u8) = (166, 166, 166);
+    /// The default alpha.
+    pub const DEFAULT_ALPHA: f64 = 0.25;
+
+    /// A vertical band between `from` and `to` on the x axis.
+    pub fn x(from: f64, to: f64) -> Self {
+        Self::new(BandAxis::X, from, to)
+    }
+
+    /// A horizontal band between `from` and `to` on the y axis.
+    pub fn y(from: f64, to: f64) -> Self {
+        Self::new(BandAxis::Y, from, to)
+    }
+
+    fn new(axis: BandAxis, from: f64, to: f64) -> Self {
+        Band {
+            axis,
+            from,
+            to,
+            fill: Self::DEFAULT_FILL,
+            alpha: Self::DEFAULT_ALPHA,
+            label: None,
+        }
+    }
+
+    /// Fill colour.
+    pub fn fill(mut self, fill: (u8, u8, u8)) -> Self {
+        self.fill = fill;
+        self
+    }
+
+    /// Fill opacity in `0..=1`.
+    pub fn alpha(mut self, alpha: f64) -> Self {
+        self.alpha = alpha.clamp(0.0, 1.0);
+        self
+    }
+
+    /// A label in the band's top-left corner.
+    pub fn label(mut self, label: &str) -> Self {
+        self.label = Some(label.to_string());
+        self
+    }
+}

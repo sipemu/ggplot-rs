@@ -752,6 +752,9 @@ impl DrawBackend for PixelBackend {
         let baseline = (y + style.size * 0.35) as f32;
         let bold = style.face == FontFace::Bold;
         let (bw, bh) = (self.width, self.height);
+        // Rotated about the anchor, as SVG's `rotate(angle x y)`.
+        let rot = (style.angle.rem_euclid(360.0) != 0.0)
+            .then(|| (x as f32, y as f32, style.angle.to_radians() as f32));
 
         // #229: a text halo — no native stroke-text in this backend, so
         // approximate the SVG `stroke`/`paint-order="stroke"` outline by
@@ -780,6 +783,7 @@ impl DrawBackend for PixelBackend {
                         bg,
                         bold,
                         text,
+                        rot,
                     );
                 }
             }
@@ -796,6 +800,7 @@ impl DrawBackend for PixelBackend {
             style.color,
             bold,
             text,
+            rot,
         );
         Ok(())
     }
@@ -817,8 +822,18 @@ fn draw_glyph_pass(
     color: (u8, u8, u8),
     bold: bool,
     text: &str,
+    rot: Option<(f32, f32, f32)>,
 ) {
     let scaled = font.as_scaled(scale);
+    let alpha = |cov: f32| {
+        if bold {
+            (cov as f64 * 1.4).min(1.0)
+        } else {
+            cov as f64
+        }
+    };
+    // Unrotated, each glyph pixel blends straight into the canvas.
+    let mut pixels: Vec<(i32, i32, f32)> = Vec::new();
     let mut pen = start_x;
     for ch in text.chars() {
         let gid = font.glyph_id(ch);
@@ -826,23 +841,88 @@ fn draw_glyph_pass(
         if let Some(outlined) = font.outline_glyph(glyph) {
             let bounds = outlined.px_bounds();
             outlined.draw(|gx, gy, cov| {
-                let a = if bold {
-                    (cov as f64 * 1.4).min(1.0)
-                } else {
-                    cov as f64
-                };
-                blend(
-                    buf,
-                    bw,
-                    bh,
+                let (px, py) = (
                     bounds.min.x as i32 + gx as i32,
                     bounds.min.y as i32 + gy as i32,
-                    color,
-                    a,
                 );
+                match rot {
+                    None => blend(buf, bw, bh, px, py, color, alpha(cov)),
+                    Some(_) => pixels.push((px, py, cov)),
+                }
             });
         }
         pen += scaled.h_advance(gid);
+    }
+    let Some((cx, cy, theta)) = rot else {
+        return;
+    };
+    if pixels.is_empty() {
+        return;
+    }
+    // Rotated: the unrotated coverage on a grid, sampled (bilinear) at
+    // each destination pixel mapped back through the inverse rotation.
+    let (x0, y0) = pixels
+        .iter()
+        .fold((i32::MAX, i32::MAX), |(a, b), &(x, y, _)| {
+            (a.min(x), b.min(y))
+        });
+    let (x1, y1) = pixels
+        .iter()
+        .fold((i32::MIN, i32::MIN), |(a, b), &(x, y, _)| {
+            (a.max(x), b.max(y))
+        });
+    let (gw, gh) = ((x1 - x0 + 1) as usize, (y1 - y0 + 1) as usize);
+    let mut grid = vec![0f32; gw * gh];
+    for &(x, y, c) in &pixels {
+        let i = (y - y0) as usize * gw + (x - x0) as usize;
+        grid[i] = (grid[i] + c).min(1.0);
+    }
+    let at = |x: i32, y: i32| -> f32 {
+        if x < 0 || y < 0 || x >= gw as i32 || y >= gh as i32 {
+            0.0
+        } else {
+            grid[y as usize * gw + x as usize]
+        }
+    };
+    let (sin, cos) = theta.sin_cos();
+    let fwd = |x: f32, y: f32| {
+        (
+            cx + (x - cx) * cos - (y - cy) * sin,
+            cy + (x - cx) * sin + (y - cy) * cos,
+        )
+    };
+    let corners = [
+        fwd(x0 as f32, y0 as f32),
+        fwd(x1 as f32 + 1.0, y0 as f32),
+        fwd(x0 as f32, y1 as f32 + 1.0),
+        fwd(x1 as f32 + 1.0, y1 as f32 + 1.0),
+    ];
+    let lo = |f: fn(&(f32, f32)) -> f32| corners.iter().map(f).fold(f32::MAX, f32::min);
+    let hi = |f: fn(&(f32, f32)) -> f32| corners.iter().map(f).fold(f32::MIN, f32::max);
+    let (dx0, dx1) = (
+        lo(|c| c.0).floor() as i32 - 1,
+        hi(|c| c.0).ceil() as i32 + 1,
+    );
+    let (dy0, dy1) = (
+        lo(|c| c.1).floor() as i32 - 1,
+        hi(|c| c.1).ceil() as i32 + 1,
+    );
+    for dy in dy0.max(0)..=dy1.min(bh as i32 - 1) {
+        for dx in dx0.max(0)..=dx1.min(bw as i32 - 1) {
+            // destination pixel centre → source position, in grid cells
+            let (px, py) = (dx as f32 + 0.5 - cx, dy as f32 + 0.5 - cy);
+            let sx = cx + px * cos + py * sin - 0.5 - x0 as f32;
+            let sy = cy - px * sin + py * cos - 0.5 - y0 as f32;
+            let (ix, iy) = (sx.floor() as i32, sy.floor() as i32);
+            let (fx, fy) = (sx - ix as f32, sy - iy as f32);
+            let cov = at(ix, iy) * (1.0 - fx) * (1.0 - fy)
+                + at(ix + 1, iy) * fx * (1.0 - fy)
+                + at(ix, iy + 1) * (1.0 - fx) * fy
+                + at(ix + 1, iy + 1) * fx * fy;
+            if cov > 0.0 {
+                blend(buf, bw, bh, dx, dy, color, alpha(cov));
+            }
+        }
     }
 }
 
@@ -859,6 +939,45 @@ mod tests {
     /// even-odd rule (`geom_sf`'s `Polygon`, #178) — a 20×20 square with a
     /// 6×6 hole in the middle leaves the hole's centre at the white ground,
     /// while a point between the hole and the exterior edge is filled.
+    /// Rotated text (a y axis title at 270°) draws rotated about its
+    /// anchor, as the SVG backend's `rotate(angle x y)` — not flat.
+    #[test]
+    fn rotated_text_draws_rotated() {
+        let extent = |angle: f64| {
+            let area = Rect {
+                x: 0.0,
+                y: 0.0,
+                width: 120.0,
+                height: 120.0,
+            };
+            let mut b = PixelBackend::new(120, 120, area);
+            b.draw_text(
+                "Width",
+                (60.0, 60.0),
+                &TextStyle {
+                    size: 14.0,
+                    angle,
+                    ..TextStyle::default()
+                },
+            )
+            .unwrap();
+            let buf = b.into_rgba();
+            let inked: Vec<(i32, i32)> = (0..120)
+                .flat_map(|y| (0..120).map(move |x| (x, y)))
+                .filter(|&(x, y)| pixel(&buf, 120, x, y) != (255, 255, 255))
+                .collect();
+            let span = |f: fn(&(i32, i32)) -> i32| {
+                inked.iter().map(f).max().unwrap() - inked.iter().map(f).min().unwrap()
+            };
+            (span(|p| p.0), span(|p| p.1))
+        };
+        let (flat_w, flat_h) = extent(0.0);
+        let (rot_w, rot_h) = extent(270.0);
+        assert!(flat_w > 2 * flat_h, "flat text is wide: {flat_w}×{flat_h}");
+        assert!(rot_h > 2 * rot_w, "rotated text is tall: {rot_w}×{rot_h}");
+        assert!((rot_h - flat_w).abs() <= 2, "same length either way");
+    }
+
     #[test]
     fn fill_polygon_rings_cuts_out_a_hole() {
         let (w, h) = (20usize, 20usize);

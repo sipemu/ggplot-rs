@@ -164,6 +164,8 @@ fn thinned_date_plot() -> GGPlot {
     GGPlot::new(data)
         .aes(Aes::new().x("x").y("y"))
         .geom_point()
+        // no (rotated) y title: the checks below look for rotated tick labels
+        .ylab("")
         .scale_x_discrete(
             ScaleDiscrete::new()
                 .with_limits(levels.clone())

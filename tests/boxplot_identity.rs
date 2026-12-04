@@ -31,6 +31,7 @@ fn identity_path_matches_the_stat_paths_pixels() {
     let default_stat_svg = GGPlot::new(frame(vec![("x", strs(&["A"; 10])), ("y", floats(&y))]))
         .aes(Aes::new().x("x").y("y"))
         .geom_boxplot()
+        .ylab("y")
         .render_svg_native_with_size(300, 300)
         .unwrap();
 
@@ -68,6 +69,7 @@ fn identity_path_matches_the_stat_paths_pixels() {
     )
     .geom_boxplot()
     .stat(StatIdentity)
+    .ylab("y") // as the stat path's (here the default would be `ymin`)
     .render_svg_native_with_size(300, 300)
     .unwrap();
 

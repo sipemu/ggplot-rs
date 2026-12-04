@@ -9,6 +9,10 @@
 //! listed under CHANGELOG's `[0.23.0]` "Changed". Anything else that
 //! flips a hash here is a regression — fix the code, not the test.
 //!
+//! Every hash here changed once more when axis and legend titles started
+//! defaulting to the mapped column (ggplot2's default labels) — a
+//! documented CHANGELOG "Changed" entry, not a regression.
+//!
 //! `all_positive_stack`'s hash changed under #169 (0.24): see that case's
 //! own data-fn comment below and CHANGELOG's `[0.24.0]` entry — a
 //! documented follow-up, not a regression.
@@ -189,19 +193,19 @@ fn ncol_truncates_data() -> Cols {
 
 fn expected() -> Vec<(&'static str, u64)> {
     vec![
-        ("dodge_facet", 0x5f9798007ee79e15 /* #410 key glyph */),
+        ("dodge_facet", 0x5b82b02211c2096e /* #410 key glyph */),
         (
             "dodge_single_panel",
-            0xf59966d3baecc8d5, /* #410 key glyph */
+            0x33119553f1f0756b, /* #410 key glyph */
         ),
-        ("jitter_facet", 0x2041b5e10e321c52),
+        ("jitter_facet", 0x77b254c780e4f29f),
         (
             "stack_mixed_sign",
-            0x84daebb8e1b5454e, /* #408 hue_pal default palette */
+            0x097bc24d09cadf26, /* #408 hue_pal default palette */
         ),
         (
             "fill_mixed_sign",
-            0x94ed5f9eb9e8cb9a, /* #408 hue_pal default palette */
+            0x10d9eb3afdc4f678, /* #408 hue_pal default palette */
         ),
         // #169 (0.24): geom_col()'s default position changed from
         // PositionIdentity to PositionStack (ggplot2 parity) — two
@@ -210,7 +214,7 @@ fn expected() -> Vec<(&'static str, u64)> {
         // [0.24.0].
         (
             "all_positive_stack",
-            0x163333c19ef9ac07, /* #408 hue_pal default palette */
+            0x9bd094bc4ab79e73, /* #408 hue_pal default palette */
         ),
         // #237 (fix/size-legend-keys-236): the `shape` legend's key glyph
         // has no mapped colour of its own, so it now falls back to
@@ -219,23 +223,23 @@ fn expected() -> Vec<(&'static str, u64)> {
         // follow-up, not a regression. See CHANGELOG [Unreleased].
         (
             "two_discrete_guides",
-            0x4871608568ce1129, /* #408 hue_pal default palette */
+            0xd7e41e8a4a8b44cc, /* #408 hue_pal default palette */
         ),
         (
             "one_discrete_guide",
-            0x1b2706db5996f622, /* #408 hue_pal default palette */
+            0xf8cf5dbef9f39dc1, /* #408 hue_pal default palette */
         ),
         (
             "ncol_fits",
-            0xe86073a13cc9e567, /* #408 hue_pal default palette */
+            0xdd9a3b0194425f8d, /* #408 hue_pal default palette */
         ),
         (
             "ncol_reduces",
-            0xf474a06f9417bc71, /* #408 hue_pal default palette */
+            0xb5521fa8f4a54bd0, /* #408 hue_pal default palette */
         ),
         (
             "ncol_truncates",
-            0xd36c11a01854beae, /* #408 hue_pal default palette */
+            0x1bf1a0981520e33d, /* #408 hue_pal default palette */
         ),
     ]
 }

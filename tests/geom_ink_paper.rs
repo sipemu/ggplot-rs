@@ -56,6 +56,9 @@ fn ink_recolours_the_line_and_point_defaults() {
         .geom_line()
         .geom_point()
         .theme(Theme::default().with_ink_paper(WHITE, BLACK))
+        // axis titles are theme text, not geom ink
+        .xlab("")
+        .ylab("")
         .render_svg_native_with_size(300, 200)
         .unwrap();
     assert!(svg.contains("stroke=\"#FFFFFF\""), "line: {svg}");

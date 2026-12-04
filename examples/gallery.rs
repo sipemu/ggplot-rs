@@ -22,6 +22,14 @@ fn out(name: &str) -> String {
     format!("assets/gallery/{name}.png")
 }
 
+/// `w` × `h` pixels as a screen shows them (96 dpi): laid out in points, so
+/// the text has its on-screen size, rasterised at 1.5× for a crisp image.
+fn px(w: u32, h: u32) -> ggplot_rs::size::PhysicalSize {
+    use ggplot_rs::size::{Length, PhysicalSize};
+    let inches = |v: u32| Length::inches(v as f64 / 96.0);
+    PhysicalSize::new(inches(w), inches(h)).with_dpi(144.0)
+}
+
 fn seeded(seed: u64) -> StdRng {
     StdRng::seed_from_u64(seed)
 }
@@ -75,6 +83,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     heatmap()?;
     jitter()?;
     ribbon()?;
+    bands()?;
     area_stack()?;
     polar()?;
     ecdf()?;
@@ -148,7 +157,7 @@ fn scatter() -> Result<(), Box<dyn std::error::Error>> {
         .xlab("Sepal Length (cm)")
         .ylab("Sepal Width (cm)")
         .theme_minimal()
-        .save_with_size(&out("scatter"), W, H)?;
+        .save_sized(&out("scatter"), &px(W, H))?;
     Ok(())
 }
 
@@ -174,7 +183,7 @@ fn smooth() -> Result<(), Box<dyn std::error::Error>> {
         .xlab("x")
         .ylab("y")
         .theme_bw()
-        .save_with_size(&out("smooth"), W, H)?;
+        .save_sized(&out("smooth"), &px(W, H))?;
     Ok(())
 }
 
@@ -194,7 +203,7 @@ fn histogram() -> Result<(), Box<dyn std::error::Error>> {
         .xlab("Value")
         .ylab("Count")
         .theme_minimal()
-        .save_with_size(&out("histogram"), W, H)?;
+        .save_sized(&out("histogram"), &px(W, H))?;
     Ok(())
 }
 
@@ -221,7 +230,7 @@ fn bar() -> Result<(), Box<dyn std::error::Error>> {
         .xlab("Fruit")
         .ylab("Count")
         .theme_minimal()
-        .save_with_size(&out("bar"), W, H)?;
+        .save_sized(&out("bar"), &px(W, H))?;
     Ok(())
 }
 
@@ -254,7 +263,7 @@ fn boxplot() -> Result<(), Box<dyn std::error::Error>> {
         .xlab("Group")
         .ylab("Value")
         .theme_bw()
-        .save_with_size(&out("boxplot"), W, H)?;
+        .save_sized(&out("boxplot"), &px(W, H))?;
     Ok(())
 }
 
@@ -281,7 +290,7 @@ fn violin() -> Result<(), Box<dyn std::error::Error>> {
         .xlab("Group")
         .ylab("Value")
         .theme_minimal()
-        .save_with_size(&out("violin"), W, H)?;
+        .save_sized(&out("violin"), &px(W, H))?;
     Ok(())
 }
 
@@ -311,7 +320,7 @@ fn continuous_color() -> Result<(), Box<dyn std::error::Error>> {
         .xlab("x")
         .ylab("y")
         .theme_minimal()
-        .save_with_size(&out("continuous_color"), W, H)?;
+        .save_sized(&out("continuous_color"), &px(W, H))?;
     Ok(())
 }
 
@@ -328,7 +337,7 @@ fn facet() -> Result<(), Box<dyn std::error::Error>> {
         .xlab("Sepal Length (cm)")
         .ylab("Sepal Width (cm)")
         .theme_bw()
-        .save_with_size(&out("facet"), W, H)?;
+        .save_sized(&out("facet"), &px(W, H))?;
     Ok(())
 }
 
@@ -355,7 +364,7 @@ fn density() -> Result<(), Box<dyn std::error::Error>> {
         .xlab("Value")
         .ylab("Density")
         .theme_minimal()
-        .save_with_size(&out("density"), W, H)?;
+        .save_sized(&out("density"), &px(W, H))?;
     Ok(())
 }
 
@@ -378,7 +387,7 @@ fn contour_filled() -> Result<(), Box<dyn std::error::Error>> {
         .scale_fill_viridis_c()
         .title("Filled Contours")
         .theme_minimal()
-        .save_with_size(&out("contour_filled"), W, H)?;
+        .save_sized(&out("contour_filled"), &px(W, H))?;
     Ok(())
 }
 
@@ -401,7 +410,7 @@ fn hexbin() -> Result<(), Box<dyn std::error::Error>> {
         .scale_fill_viridis_c()
         .title("Hex Binning")
         .theme_minimal()
-        .save_with_size(&out("hexbin"), W, H)?;
+        .save_sized(&out("hexbin"), &px(W, H))?;
     Ok(())
 }
 
@@ -463,7 +472,7 @@ fn flows() -> Result<(), Box<dyn std::error::Error>> {
         .scale_linewidth(ScaleLinewidthContinuous::new().with_range(0.75, 8.0))
         .title("Flows Between Cities")
         .theme(theme)
-        .save_with_size(&out("flows"), W, H)?;
+        .save_sized(&out("flows"), &px(W, H))?;
     Ok(())
 }
 
@@ -484,7 +493,7 @@ fn heatmap() -> Result<(), Box<dyn std::error::Error>> {
         .scale_fill_viridis_c()
         .title("Heatmap")
         .theme_minimal()
-        .save_with_size(&out("heatmap"), W, H)?;
+        .save_sized(&out("heatmap"), &px(W, H))?;
     Ok(())
 }
 
@@ -508,7 +517,7 @@ fn jitter() -> Result<(), Box<dyn std::error::Error>> {
         .xlab("Dose")
         .ylab("Response")
         .theme_minimal()
-        .save_with_size(&out("jitter"), W, H)?;
+        .save_sized(&out("jitter"), &px(W, H))?;
     Ok(())
 }
 
@@ -536,7 +545,54 @@ fn ribbon() -> Result<(), Box<dyn std::error::Error>> {
         .primary_color((49, 130, 189))
         .title("Ribbon + Line")
         .theme_minimal()
-        .save_with_size(&out("ribbon"), W, H)?;
+        .save_sized(&out("ribbon"), &px(W, H))?;
+    Ok(())
+}
+
+/// Shaded regions behind the data (`band_x` / `band_y`): a release window,
+/// an incident and the latency target.
+fn bands() -> Result<(), Box<dyn std::error::Error>> {
+    let mut r = seeded(21);
+    let day: Vec<f64> = (0..90).map(f64::from).collect();
+    let latency: Vec<f64> = day
+        .iter()
+        .map(|&d| {
+            let incident = if (52.0..60.0).contains(&d) {
+                95.0 * ((d - 51.0) / 4.0).min(1.0)
+            } else {
+                0.0
+            };
+            let release = if (20.0..34.0).contains(&d) { 18.0 } else { 0.0 };
+            120.0
+                + 8.0 * (d / 7.0 * std::f64::consts::TAU).sin()
+                + release
+                + incident
+                + r.gen_range(-9.0..9.0)
+        })
+        .collect();
+    let df = df! { "day" => day, "latency" => latency }?;
+    GGPlot::new(df)
+        .aes(Aes::new().x("day").y("latency"))
+        .band(
+            Band::y(100.0, 140.0)
+                .fill((42, 157, 143))
+                .alpha(0.15)
+                .label("target"),
+        )
+        .band(Band::x(20.0, 34.0).label("rollout"))
+        .band(
+            Band::x(52.0, 60.0)
+                .fill((231, 111, 81))
+                .alpha(0.25)
+                .label("incident"),
+        )
+        .geom_line()
+        .primary_color((38, 70, 83))
+        .title("p95 latency")
+        .xlab("day")
+        .ylab("ms")
+        .theme_minimal()
+        .save_sized(&out("bands"), &px(W, H))?;
     Ok(())
 }
 
@@ -563,7 +619,7 @@ fn area_stack() -> Result<(), Box<dyn std::error::Error>> {
         .xlab("Month")
         .ylab("Volume")
         .theme_minimal()
-        .save_with_size(&out("area"), W, H)?;
+        .save_sized(&out("area"), &px(W, H))?;
     Ok(())
 }
 
@@ -583,7 +639,7 @@ fn polar() -> Result<(), Box<dyn std::error::Error>> {
         .scale_fill_brewer(PaletteName::Set3)
         .title("Polar Bars (rose chart)")
         .theme(theme)
-        .save_with_size(&out("polar"), W, H)?;
+        .save_sized(&out("polar"), &px(W, H))?;
     Ok(())
 }
 
@@ -601,7 +657,7 @@ fn ecdf() -> Result<(), Box<dyn std::error::Error>> {
         .xlab("Value")
         .ylab("F(x)")
         .theme_minimal()
-        .save_with_size(&out("ecdf"), W, H)?;
+        .save_sized(&out("ecdf"), &px(W, H))?;
     Ok(())
 }
 
@@ -627,7 +683,7 @@ fn qq() -> Result<(), Box<dyn std::error::Error>> {
         .xlab("Theoretical")
         .ylab("Sample")
         .theme_bw()
-        .save_with_size(&out("qq"), W, H)?;
+        .save_sized(&out("qq"), &px(W, H))?;
     Ok(())
 }
 
@@ -657,7 +713,7 @@ fn spatial() -> Result<(), Box<dyn std::error::Error>> {
         .scale_fill_viridis_c()
         .title("Choropleth")
         .theme(theme)
-        .save_with_size(&out("spatial"), W, H)?;
+        .save_sized(&out("spatial"), &px(W, H))?;
     Ok(())
 }
 
@@ -754,7 +810,7 @@ fn flow_map() -> Result<(), Box<dyn std::error::Error>> {
         .primary_color((49, 130, 189))
         .title("Flow map (geom_flow)")
         .theme(theme)
-        .save_with_size(&out("flow_map"), W, H)?;
+        .save_sized(&out("flow_map"), &px(W, H))?;
     Ok(())
 }
 
@@ -784,7 +840,7 @@ fn legend_wrap() -> Result<(), Box<dyn std::error::Error>> {
         .ylab("y")
         .theme_bw()
         .legend_position(LegendPosition::Bottom)
-        .save_with_size(&out("legend_wrap"), W, H)?;
+        .save_sized(&out("legend_wrap"), &px(W, H))?;
     Ok(())
 }
 
@@ -822,7 +878,7 @@ fn boxplot_identity() -> Result<(), Box<dyn std::error::Error>> {
         .xlab("Group")
         .ylab("Value")
         .theme_bw()
-        .save_with_size(&out("boxplot_identity"), W, H)?;
+        .save_sized(&out("boxplot_identity"), &px(W, H))?;
     Ok(())
 }
 
@@ -849,7 +905,7 @@ fn themes() -> Result<(), Box<dyn std::error::Error>> {
             .theme(make())
             .scale_color_brewer(PaletteName::Dark2)
             .title(&format!("theme_{name}"))
-            .save_with_size(&out(&format!("theme_{name}")), TW, TH)?;
+            .save_sized(&out(&format!("theme_{name}")), &px(TW, TH))?;
     }
     Ok(())
 }
@@ -893,7 +949,7 @@ fn candlestick() -> Result<(), Box<dyn std::error::Error>> {
         .subtitle("Daily OHLC, March–April 2024")
         .ylab("Price")
         .theme_minimal()
-        .save_with_size(&out("candlestick"), W, H)?;
+        .save_sized(&out("candlestick"), &px(W, H))?;
     Ok(())
 }
 
@@ -915,7 +971,7 @@ fn waterfall() -> Result<(), Box<dyn std::error::Error>> {
         .xlab("")
         .ylab("EUR k")
         .theme_minimal()
-        .save_with_size(&out("waterfall"), W, H)?;
+        .save_sized(&out("waterfall"), &px(W, H))?;
     Ok(())
 }
 
@@ -933,7 +989,7 @@ fn pareto() -> Result<(), Box<dyn std::error::Error>> {
         .xlab("")
         .ylab("Defects")
         .theme_minimal()
-        .save_with_size(&out("pareto"), W, H)?;
+        .save_sized(&out("pareto"), &px(W, H))?;
     Ok(())
 }
 
@@ -957,7 +1013,7 @@ fn sankey() -> Result<(), Box<dyn std::error::Error>> {
         .title("Sankey")
         .subtitle("Energy flows, TWh (illustrative)")
         .theme_minimal()
-        .save_with_size(&out("sankey"), W, H)?;
+        .save_sized(&out("sankey"), &px(W, H))?;
     Ok(())
 }
 
@@ -975,7 +1031,7 @@ fn chord() -> Result<(), Box<dyn std::error::Error>> {
         .title("Chord diagram")
         .subtitle("Trade between regions, USD bn (illustrative)")
         .theme_minimal()
-        .save_with_size(&out("chord"), W, H)?;
+        .save_sized(&out("chord"), &px(W, H))?;
     Ok(())
 }
 
@@ -993,7 +1049,7 @@ fn arcdiagram() -> Result<(), Box<dyn std::error::Error>> {
         .title("Arc diagram")
         .subtitle("Shared scenes between characters")
         .theme_minimal()
-        .save_with_size(&out("arcdiagram"), W, H)?;
+        .save_sized(&out("arcdiagram"), &px(W, H))?;
     Ok(())
 }
 
@@ -1014,7 +1070,7 @@ fn treemap() -> Result<(), Box<dyn std::error::Error>> {
         .subtitle("GDP by country and region, USD tn (2023, rounded)")
         .theme_minimal()
         .legend_position(LegendPosition::None)
-        .save_with_size(&out("treemap"), W, H)?;
+        .save_sized(&out("treemap"), &px(W, H))?;
     Ok(())
 }
 
@@ -1036,7 +1092,7 @@ fn sunburst() -> Result<(), Box<dyn std::error::Error>> {
         .title("Sunburst")
         .subtitle("Headcount by department, team and role")
         .theme_void()
-        .save_with_size(&out("sunburst"), W, H)?;
+        .save_sized(&out("sunburst"), &px(W, H))?;
     Ok(())
 }
 
@@ -1053,7 +1109,7 @@ fn funnel() -> Result<(), Box<dyn std::error::Error>> {
         .title("Funnel")
         .subtitle("Sessions per stage, % of visits")
         .theme_void()
-        .save_with_size(&out("funnel"), W, H)?;
+        .save_sized(&out("funnel"), &px(W, H))?;
     Ok(())
 }
 
@@ -1082,7 +1138,7 @@ fn stream() -> Result<(), Box<dyn std::error::Error>> {
         .xlab("Week")
         .ylab("")
         .theme_minimal()
-        .save_with_size(&out("stream"), W, H)?;
+        .save_sized(&out("stream"), &px(W, H))?;
     Ok(())
 }
 
@@ -1115,7 +1171,7 @@ fn spline() -> Result<(), Box<dyn std::error::Error>> {
         .xlab("Month")
         .ylab("°C")
         .theme_minimal()
-        .save_with_size(&out("spline"), W, H)?;
+        .save_sized(&out("spline"), &px(W, H))?;
     Ok(())
 }
 
@@ -1135,7 +1191,7 @@ fn dumbbell() -> Result<(), Box<dyn std::error::Error>> {
         .xlab("")
         .ylab("Years")
         .theme_minimal()
-        .save_with_size(&out("dumbbell"), W, H)?;
+        .save_sized(&out("dumbbell"), &px(W, H))?;
     Ok(())
 }
 
@@ -1161,7 +1217,7 @@ fn bullet() -> Result<(), Box<dyn std::error::Error>> {
         .xlab("")
         .ylab("")
         .theme_minimal()
-        .save_with_size(&out("bullet"), W, H)?;
+        .save_sized(&out("bullet"), &px(W, H))?;
     Ok(())
 }
 
@@ -1180,7 +1236,7 @@ fn waffle() -> Result<(), Box<dyn std::error::Error>> {
         .title("Waffle")
         .subtitle("449 seats, one square each")
         .theme_void()
-        .save_with_size(&out("waffle"), W, H)?;
+        .save_sized(&out("waffle"), &px(W, H))?;
     GGPlot::new(seats()?)
         .aes(Aes::new().fill("party").weight("seats"))
         .geom_parliament(0)
@@ -1189,7 +1245,7 @@ fn waffle() -> Result<(), Box<dyn std::error::Error>> {
         .subtitle("The same 449 seats as a hemicycle")
         .theme_minimal()
         .legend_position(LegendPosition::Bottom)
-        .save_with_size(&out("parliament"), W, H)?;
+        .save_sized(&out("parliament"), &px(W, H))?;
     Ok(())
 }
 
@@ -1221,7 +1277,7 @@ fn packed_bubble() -> Result<(), Box<dyn std::error::Error>> {
         .title("Packed bubbles")
         .subtitle("CO₂ emissions by country, Mt (2022, rounded)")
         .theme_void()
-        .save_with_size(&out("packed_bubble"), W, H)?;
+        .save_sized(&out("packed_bubble"), &px(W, H))?;
     Ok(())
 }
 
@@ -1245,7 +1301,7 @@ fn network() -> Result<(), Box<dyn std::error::Error>> {
         .title("Network graph")
         .subtitle("Co-authorship, edge width = joint papers (force-directed)")
         .theme_void()
-        .save_with_size(&out("network"), W, H)?;
+        .save_sized(&out("network"), &px(W, H))?;
     Ok(())
 }
 
@@ -1288,7 +1344,7 @@ fn dag() -> Result<(), Box<dyn std::error::Error>> {
         .title("Directed acyclic graph")
         .subtitle("The \"asia\" Bayesian network after a positive x-ray (grey: before)")
         .theme_void()
-        .save_with_size(&out("dag"), W, H)?;
+        .save_sized(&out("dag"), &px(W, H))?;
     Ok(())
 }
 
@@ -1307,7 +1363,7 @@ fn dag_paths() -> Result<(), Box<dyn std::error::Error>> {
         .title("Causal diagram")
         .subtitle("Back-door path exercise ← age → heart disease; adjust for age (ringed)")
         .theme_void()
-        .save_with_size(&out("dag_paths"), W, H)?;
+        .save_sized(&out("dag_paths"), &px(W, H))?;
     Ok(())
 }
 
@@ -1344,7 +1400,7 @@ fn dag_diff() -> Result<(), Box<dyn std::error::Error>> {
         .title("Learned vs reference graph")
         .subtitle("The \"sprinkler\" network: each edge by its status")
         .theme_void()
-        .save_with_size(&out("dag_diff"), W, H)?;
+        .save_sized(&out("dag_diff"), &px(W, H))?;
     Ok(())
 }
 
@@ -1372,7 +1428,7 @@ fn dag_decision() -> Result<(), Box<dyn std::error::Error>> {
         .title("Influence diagram")
         .subtitle("Chance nodes with beliefs, a decision, a deterministic cost and a utility")
         .theme_void()
-        .save_with_size(&out("dag_decision"), W, H)?;
+        .save_sized(&out("dag_decision"), &px(W, H))?;
     Ok(())
 }
 
@@ -1388,7 +1444,7 @@ fn trees() -> Result<(), Box<dyn std::error::Error>> {
         .title("Org chart")
         .subtitle("Tidy tree layout with elbow links")
         .theme_void()
-        .save_with_size(&out("org_chart"), W, H)?;
+        .save_sized(&out("org_chart"), &px(W, H))?;
 
     // Single-linkage clustering of eight cities by distance (illustrative).
     let merge = [
@@ -1418,7 +1474,7 @@ fn trees() -> Result<(), Box<dyn std::error::Error>> {
         .title("Dendrogram")
         .subtitle("Hierarchical clustering, merge height on the vertical")
         .theme_void()
-        .save_with_size(&out("dendrogram"), W, H)?;
+        .save_sized(&out("dendrogram"), &px(W, H))?;
     Ok(())
 }
 
@@ -1435,7 +1491,7 @@ fn venn() -> Result<(), Box<dyn std::error::Error>> {
         .title("Venn diagram")
         .subtitle("Engineers by language, area-proportional (pairwise overlaps exact)")
         .theme_void()
-        .save_with_size(&out("venn"), W, H)?;
+        .save_sized(&out("venn"), &px(W, H))?;
     Ok(())
 }
 
@@ -1493,7 +1549,7 @@ fn wordcloud() -> Result<(), Box<dyn std::error::Error>> {
         .title("Word cloud")
         .subtitle("Grammar-of-graphics vocabulary, sized by (made-up) frequency")
         .theme_void()
-        .save_with_size(&out("wordcloud"), W, H)?;
+        .save_sized(&out("wordcloud"), &px(W, H))?;
     Ok(())
 }
 
@@ -1515,7 +1571,7 @@ fn marimekko() -> Result<(), Box<dyn std::error::Error>> {
         .xlab("")
         .ylab("Share of region")
         .theme_minimal()
-        .save_with_size(&out("marimekko"), W, H)?;
+        .save_sized(&out("marimekko"), &px(W, H))?;
     Ok(())
 }
 
@@ -1562,7 +1618,7 @@ fn timeline() -> Result<(), Box<dyn std::error::Error>> {
         .subtitle("Project milestones 2024; bands mark phases")
         .xlab("")
         .theme_minimal()
-        .save_with_size(&out("timeline"), W, 300)?;
+        .save_sized(&out("timeline"), &px(W, 300))?;
     Ok(())
 }
 
@@ -1627,7 +1683,7 @@ fn gantt() -> Result<(), Box<dyn std::error::Error>> {
         .xlab("")
         .ylab("")
         .theme_minimal()
-        .save_with_size(&out("gantt"), W, H)?;
+        .save_sized(&out("gantt"), &px(W, H))?;
     Ok(())
 }
 
@@ -1656,7 +1712,7 @@ fn tilemap() -> Result<(), Box<dyn std::error::Error>> {
         .title("Tile map")
         .subtitle("US states as equal-size hexagons (synthetic values)")
         .theme_void()
-        .save_with_size(&out("tilemap"), W, H)?;
+        .save_sized(&out("tilemap"), &px(W, H))?;
     Ok(())
 }
 
@@ -1698,7 +1754,7 @@ fn windbarb() -> Result<(), Box<dyn std::error::Error>> {
         .xlab("Hour")
         .ylab("Speed (kt)")
         .theme_minimal()
-        .save_with_size(&out("windbarb"), W, H)?;
+        .save_sized(&out("windbarb"), &px(W, H))?;
     Ok(())
 }
 
@@ -1720,7 +1776,7 @@ fn variable_pie() -> Result<(), Box<dyn std::error::Error>> {
         .subtitle("Angle = land area, radius = population density")
         .theme_void()
         .legend_position(LegendPosition::None)
-        .save_with_size(&out("variable_pie"), W, H)?;
+        .save_sized(&out("variable_pie"), &px(W, H))?;
     Ok(())
 }
 
@@ -1762,7 +1818,7 @@ fn heikin_ashi() -> Result<(), Box<dyn std::error::Error>> {
         .subtitle("The candlestick series smoothed into Heikin-Ashi candles")
         .ylab("Price")
         .theme_minimal()
-        .save_with_size(&out("heikin_ashi"), W, H)?;
+        .save_sized(&out("heikin_ashi"), &px(W, H))?;
     Ok(())
 }
 
@@ -1783,7 +1839,7 @@ fn renko() -> Result<(), Box<dyn std::error::Error>> {
         .subtitle("240 closes as 1-point bricks (time drops out)")
         .ylab("Price")
         .theme_minimal()
-        .save_with_size(&out("renko"), W, H)?;
+        .save_sized(&out("renko"), &px(W, H))?;
     Ok(())
 }
 
@@ -1820,7 +1876,7 @@ fn indicators() -> Result<(), Box<dyn std::error::Error>> {
         .xlab("Day")
         .ylab("Price")
         .theme_minimal()
-        .save_with_size(&out("indicators"), W, H)?;
+        .save_sized(&out("indicators"), &px(W, H))?;
     Ok(())
 }
 
@@ -1868,7 +1924,7 @@ fn flags() -> Result<(), Box<dyn std::error::Error>> {
     .xlab("Day")
     .ylab("Price")
     .theme_minimal()
-    .save_with_size(&out("flags"), W, H)?;
+    .save_sized(&out("flags"), &px(W, H))?;
     Ok(())
 }
 
@@ -1901,7 +1957,7 @@ fn radar() -> Result<(), Box<dyn std::error::Error>> {
         .coord_radar()
         .title("Radar")
         .theme_minimal()
-        .save_with_size(&out("radar"), W, H)?;
+        .save_sized(&out("radar"), &px(W, H))?;
     Ok(())
 }
 
@@ -1967,7 +2023,7 @@ fn gauge() -> Result<(), Box<dyn std::error::Error>> {
         .subtitle("CPU utilisation")
         .theme_void()
         .legend_position(LegendPosition::None)
-        .save_with_size(&out("gauge"), W, H)?;
+        .save_sized(&out("gauge"), &px(W, H))?;
     Ok(())
 }
 
@@ -1999,7 +2055,7 @@ fn calendar() -> Result<(), Box<dyn std::error::Error>> {
         .xlab("")
         .ylab("")
         .theme_minimal()
-        .save_with_size(&out("calendar"), W + 260, 300)?;
+        .save_sized(&out("calendar"), &px(W + 260, 300))?;
     Ok(())
 }
 
@@ -2027,7 +2083,7 @@ fn sign_split() -> Result<(), Box<dyn std::error::Error>> {
         .xlab("Week")
         .ylab("k€")
         .theme_minimal()
-        .save_with_size(&out("sign_split"), W, H)?;
+        .save_sized(&out("sign_split"), &px(W, H))?;
     Ok(())
 }
 
@@ -2058,7 +2114,7 @@ fn sign_split_density() -> Result<(), Box<dyn std::error::Error>> {
         .xlab("NPV (M€)")
         .ylab("Density")
         .theme_minimal()
-        .save_with_size(&out("sign_split_density"), W, H)?;
+        .save_sized(&out("sign_split_density"), &px(W, H))?;
     Ok(())
 }
 
@@ -2099,7 +2155,7 @@ fn distributions() -> Result<(), Box<dyn std::error::Error>> {
         .xlab("Lead time (days)")
         .ylab("Density")
         .theme_minimal()
-        .save_with_size(&out("distributions"), W, H)?;
+        .save_sized(&out("distributions"), &px(W, H))?;
     Ok(())
 }
 
@@ -2136,7 +2192,7 @@ fn ridges() -> Result<(), Box<dyn std::error::Error>> {
         .ylab("")
         .theme_minimal()
         .legend_position(LegendPosition::None)
-        .save_with_size(&out("ridges"), W, H)?;
+        .save_sized(&out("ridges"), &px(W, H))?;
     Ok(())
 }
 
@@ -2228,10 +2284,9 @@ fn factor_graph() -> Result<(), Box<dyn std::error::Error>> {
         &GraphStyle::default(),
         ggplot_rs::theme::presets::theme_void(),
     )
-    .save_with_size(
+    .save_sized(
         &out("factor_graph"),
-        layout.w.ceil() as u32,
-        layout.h.ceil() as u32,
+        &px(layout.w.ceil() as u32, layout.h.ceil() as u32),
     )?;
     Ok(())
 }
@@ -2253,7 +2308,7 @@ fn repel() -> Result<(), Box<dyn std::error::Error>> {
         .xlab("GDP per capita (k$)")
         .ylab("Life expectancy (years)")
         .theme_minimal()
-        .save_with_size(&out("repel"), W, H)?;
+        .save_sized(&out("repel"), &px(W, H))?;
     Ok(())
 }
 
@@ -2280,7 +2335,7 @@ fn sec_axis() -> Result<(), Box<dyn std::error::Error>> {
         .xlab("Month")
         .ylab("°C")
         .theme_minimal()
-        .save_with_size(&out("sec_axis"), W, H)?;
+        .save_sized(&out("sec_axis"), &px(W, H))?;
     Ok(())
 }
 
@@ -2312,7 +2367,7 @@ fn rich_text() -> Result<(), Box<dyn std::error::Error>> {
         .ylab("Response, log~10~ units")
         .theme(theme)
         .legend_position(LegendPosition::None)
-        .save_with_size(&out("rich_text"), W, H)?;
+        .save_sized(&out("rich_text"), &px(W, H))?;
     Ok(())
 }
 
@@ -2334,6 +2389,6 @@ fn radial() -> Result<(), Box<dyn std::error::Error>> {
         .ylab("")
         .theme_minimal()
         .legend_position(LegendPosition::None)
-        .save_with_size(&out("radial"), W, H)?;
+        .save_sized(&out("radial"), &px(W, H))?;
     Ok(())
 }

@@ -45,6 +45,8 @@ pub struct BuiltPlot {
     /// Per-panel layer data. panels_data[panel_idx][layer_idx] = data for that panel+layer.
     pub panels_data: Vec<Vec<DataFrame>>,
     pub annotations: Vec<Annotation>,
+    /// Shaded regions drawn under the data in every panel.
+    pub bands: Vec<crate::annotate::Band>,
     pub guide_legend: crate::guide::config::GuideLegend,
     /// Aesthetics suppressed from the legend (all layers with that aes set show_legend=false).
     pub suppressed_aes: std::collections::HashSet<Aesthetic>,
@@ -319,6 +321,7 @@ impl PlotBuilder {
             facet,
             facet_axes,
             annotations,
+            bands,
             guide_legend,
             warnings: plot_warnings,
             default_aspect_ratio,
@@ -558,6 +561,7 @@ impl PlotBuilder {
             panels,
             panels_data,
             annotations,
+            bands,
             guide_legend,
             suppressed_aes,
             panel_scales,

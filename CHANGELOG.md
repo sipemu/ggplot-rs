@@ -5,6 +5,28 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+- Shaded regions: `Band` (`GGPlot::band`, `band_x`, `band_y`) shades an x or
+  y range over the full panel, behind the data and in every facet, with an
+  optional fill, alpha and corner label. Spec `bands`, CLI `--xband` /
+  `--yband FROM,TO[,FILL[,LABEL]]` (dates as `YYYY-MM-DD`).
+
+### Changed
+- Axis and legend titles default to the mapped column, or the stat's
+  computed variable (`count`, `density`, …), as in ggplot2; `xlab("")`
+  drops one. Previously untitled unless set.
+- CLI: the default size is 7 × 5 in at 300 dpi (was 800 × 600 px) — laid
+  out in points, so text is readable at its printed size; a pixel size is
+  taken at 96 dpi, so its text has its on-screen size instead of 1 px per
+  point. One of `--width` / `--height` alone gets the other at 7:5.
+
+### Fixed
+- A line with a continuous `color` drew nothing (each value made its own
+  one-point group); it's now one line, each segment shaded by its start.
+  Continuous `color`/`fill` no longer split series for any geom.
+- A top/bottom legend with a titled discrete guide reserves the title's
+  height too; its keys ran off the canvas below the band.
+
 ## [0.71.0] — 2026-12-03
 
 ### Added

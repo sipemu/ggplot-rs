@@ -94,6 +94,9 @@ fn ink_recolours_geom_segment_and_an_explicit_colour_is_unaffected() {
         .aes(aes())
         .geom_segment()
         .theme(ink_theme())
+        // axis titles are theme text, not geom ink
+        .xlab("")
+        .ylab("")
         .render_svg_native_with_size(300, 200)
         .unwrap();
     assert!(svg.contains("stroke=\"#FFFFFF\""), "{svg}");

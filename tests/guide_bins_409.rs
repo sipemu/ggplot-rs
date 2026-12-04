@@ -16,6 +16,10 @@ fn base() -> GGPlot {
         .aes(Aes::new().x("x").y("y").size("v"))
         .geom_point()
         .scale_size_binned(5)
+        // only the legend's labels: no axis / legend titles
+        .xlab("")
+        .ylab("")
+        .guide_title(Aesthetic::Size, "")
 }
 
 fn render(p: GGPlot) -> String {

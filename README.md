@@ -104,6 +104,10 @@ choropleth needs the `sf` feature; drop it for the rest). The
       <img src="assets/gallery/facet.png" width="260" alt="Facet wrap"><br>
       <sub>Small multiples · <code>facet_wrap</code></sub>
     </td>
+    <td align="center">
+      <img src="assets/gallery/bands.png" width="260" alt="Shaded regions"><br>
+      <sub>Shaded regions · <code>band_x</code> / <code>band_y</code></sub>
+    </td>
   </tr>
   <tr>
     <td align="center">
@@ -653,8 +657,12 @@ via `--aes NAME=COL`, `--geom` (repeatable — one layer each; `--list-geoms`),
 `--param KEY=VALUE` (geom parameters such as `bins=30`, `method=loess`,
 `yintercept=0`), `--position`, `--facet-wrap/--facet-grid/--facet-scales`,
 `--log-x/--log-y/--flip/--coord`, `--legend`,
-`--title/--subtitle/--xlab/--ylab/--caption`, `-o FILE`/`--stdout`,
-`--width/--height` (pixels, or a physical size such as `16cm` / `6.3in` with `--dpi`, default 300, and `--scale`). Run `--describe` to list a source's columns and types.
+`--title/--subtitle/--xlab/--ylab/--caption` (axis and legend titles default
+to the mapped column), shaded regions `--xband/--yband FROM,TO[,FILL[,LABEL]]`,
+`-o FILE`/`--stdout`, `--width/--height` (default 7 × 5 in at `--dpi` 300, so
+text reads at its printed size; any physical size such as `16cm` / `6.3in`, or
+pixels taken at 96 dpi; `--scale` enlarges text and lines). Run `--describe` to
+list a source's columns and types.
 
 The flags compile to the same JSON plot spec the npm package renders
 (`ggplot_rs::spec`, feature `spec`), so the CLI, npm and Rust reach the same

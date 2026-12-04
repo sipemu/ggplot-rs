@@ -210,6 +210,26 @@ impl Geom for GeomLine {
                     widths.push(widths[0]);
                 }
 
+                // A continuous colour shades each segment by its start (ggplot2).
+                if let Some(cc) = color_col.filter(|c| !super::support::is_discrete(c)) {
+                    for k in 0..points.len().saturating_sub(1) {
+                        let row = sorted[origin.get(k).copied().unwrap_or(0)];
+                        backend.draw_line(
+                            &points[k..=k + 1],
+                            &crate::render::backend::LineStyle {
+                                color: scales
+                                    .map_color(&Aesthetic::Color, &cc[row])
+                                    .unwrap_or(line_color),
+                                alpha: self.alpha,
+                                width: widths[k],
+                                linetype: lt.clone(),
+                                lineend: self.lineend,
+                            },
+                        )?;
+                    }
+                    continue;
+                }
+
                 draw_polyline_with_linewidth(
                     backend,
                     &points,
@@ -486,5 +506,35 @@ mod tests {
         // The last point's mapped width (9) is never used as a stroke
         // width here — there's no arrow to resolve it for.
         assert!(!svg.contains("stroke-width=\"9.00\""));
+    }
+
+    /// A continuous `color` shades one line segment by segment (ggplot2) —
+    /// it doesn't split the rows into one-point groups that draw nothing.
+    #[test]
+    fn continuous_color_draws_one_shaded_line() {
+        let polylines = |color: bool| {
+            let mut aes = Aes::new().x("x").y("y");
+            if color {
+                aes = aes.color("x");
+            }
+            let svg = GGPlot::new(vec![
+                (
+                    "x".into(),
+                    vec![Value::Float(0.0), Value::Float(1.0), Value::Float(2.0)],
+                ),
+                (
+                    "y".into(),
+                    vec![Value::Float(0.0), Value::Float(1.0), Value::Float(0.0)],
+                ),
+            ])
+            .aes(aes)
+            .geom_line()
+            .legend_position(LegendPosition::None)
+            .render_svg_native_with_size(100, 100)
+            .unwrap();
+            svg.matches("<polyline").count()
+        };
+        // one 3-point polyline → two 2-point segments
+        assert_eq!(polylines(true), polylines(false) + 1);
     }
 }
