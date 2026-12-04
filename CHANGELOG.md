@@ -5,6 +5,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.72.0] — 2026-12-04
+
 ### Added
 - Shaded regions: `Band` (`GGPlot::band`, `band_x`, `band_y`) shades an x or
   y range over the full panel, behind the data and in every facet, with an
