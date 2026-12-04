@@ -10,6 +10,8 @@ use super::Scale;
 pub struct ScaleLinetypeManual {
     name: String,
     levels: IndexSet<String>,
+    /// Keep levels in data order instead of R's sorted order.
+    data_order: bool,
     linetypes: Vec<Linetype>,
 }
 
@@ -20,6 +22,7 @@ impl ScaleLinetypeManual {
         ScaleLinetypeManual {
             name: String::new(),
             levels,
+            data_order: false,
             linetypes,
         }
     }
@@ -30,13 +33,12 @@ impl Scale for ScaleLinetypeManual {
         Aesthetic::Linetype
     }
 
+    fn keep_data_order(&mut self) {
+        self.data_order = true;
+    }
+
     fn train(&mut self, values: &[Value]) {
-        for v in values {
-            let key = v.key_str();
-            if !self.levels.contains(key.as_ref()) {
-                self.levels.insert(key.into_owned());
-            }
-        }
+        super::level_order::train_levels(&mut self.levels, values, self.data_order);
     }
 
     fn map(&self, value: &Value) -> f64 {

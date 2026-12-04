@@ -11,6 +11,8 @@ pub struct ScaleManual {
     aesthetic: Aesthetic,
     name: String,
     levels: IndexSet<String>,
+    /// Keep levels in data order instead of R's sorted order.
+    data_order: bool,
     colors: Vec<RGBAColor>,
 }
 
@@ -22,6 +24,7 @@ impl ScaleManual {
             aesthetic,
             name: String::new(),
             levels,
+            data_order: false,
             colors,
         }
     }
@@ -32,13 +35,12 @@ impl Scale for ScaleManual {
         self.aesthetic.clone()
     }
 
+    fn keep_data_order(&mut self) {
+        self.data_order = true;
+    }
+
     fn train(&mut self, values: &[Value]) {
-        for v in values {
-            let key = v.key_str();
-            if !self.levels.contains(key.as_ref()) {
-                self.levels.insert(key.into_owned());
-            }
-        }
+        super::level_order::train_levels(&mut self.levels, values, self.data_order);
     }
 
     fn map(&self, value: &Value) -> f64 {

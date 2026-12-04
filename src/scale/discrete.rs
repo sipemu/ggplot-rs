@@ -12,6 +12,8 @@ pub struct ScaleDiscrete {
     /// Insertion-ordered set: O(1) training and lookup, so many-category
     /// scales stay linear in the number of rows.
     levels: IndexSet<String>,
+    /// Keep levels in data order instead of R's sorted order.
+    data_order: bool,
     custom_labels: Option<Vec<String>>,
     /// Pre-set level order/filter. When set, only these levels are shown (in this order).
     limits: Option<IndexSet<String>>,
@@ -26,6 +28,7 @@ impl ScaleDiscrete {
             aesthetic: Aesthetic::X,
             name: String::new(),
             levels: IndexSet::new(),
+            data_order: false,
             custom_labels: None,
             limits: None,
             expand: (0.0, 0.0),
@@ -94,21 +97,20 @@ impl Scale for ScaleDiscrete {
         self.aesthetic.clone()
     }
 
+    fn keep_data_order(&mut self) {
+        self.data_order = true;
+    }
+
     fn train(&mut self, values: &[Value]) {
         if let Some(ref limits) = self.limits {
             // When limits are set, use them as the level order (ignore data order)
             self.levels = limits.clone();
         } else {
-            for v in values {
-                // ±Inf (a rect extending to the panel edge) is not a level.
-                if matches!(v, Value::Float(f) if !f.is_finite()) {
-                    continue;
-                }
-                let key = v.key_str();
-                if !self.levels.contains(key.as_ref()) {
-                    self.levels.insert(key.into_owned());
-                }
-            }
+            // ±Inf (a rect extending to the panel edge) is not a level.
+            let levels = values
+                .iter()
+                .filter(|v| !matches!(v, Value::Float(f) if !f.is_finite()));
+            super::level_order::train_levels(&mut self.levels, levels, self.data_order);
         }
     }
 

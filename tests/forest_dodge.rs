@@ -44,7 +44,9 @@ fn terms() -> Vec<(String, Vec<Value>)> {
 }
 
 fn forest() -> GGPlot {
-    GGPlot::new(terms()).aes(
+    // terms and models in table order (the checks below assume it), not
+    // ggplot2's sorted levels (#560)
+    GGPlot::new(terms()).levels_in_data_order().aes(
         Aes::new()
             .x("term")
             .y("estimate")
@@ -184,6 +186,7 @@ fn a_model_missing_a_term_is_centred() {
         col.truncate(7);
     }
     let svg = GGPlot::new(data)
+        .levels_in_data_order() // "cyl" stays the third term
         .aes(
             Aes::new()
                 .x("term")

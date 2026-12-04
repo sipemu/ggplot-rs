@@ -13,6 +13,9 @@
 //! defaulting to the mapped column (ggplot2's default labels) — a
 //! documented CHANGELOG "Changed" entry, not a regression.
 //!
+//! `histogram` / `density` changed with ggplot2's bin anchoring and density
+//! range (#561, #563); legends with sorted levels (#560).
+//!
 //! `all_positive_stack`'s hash changed under #169 (0.24): see that case's
 //! own data-fn comment below and CHANGELOG's `[0.24.0]` entry — a
 //! documented follow-up, not a regression.
@@ -235,11 +238,11 @@ fn expected() -> Vec<(&'static str, u64)> {
         ),
         (
             "ncol_reduces",
-            0xb5521fa8f4a54bd0, /* #408 hue_pal default palette */
+            0x5a1a8088d6069f38, /* #408 hue_pal default palette */
         ),
         (
             "ncol_truncates",
-            0x1bf1a0981520e33d, /* #408 hue_pal default palette */
+            0x640edb0720d8c7f1, /* #408 hue_pal default palette */
         ),
     ]
 }

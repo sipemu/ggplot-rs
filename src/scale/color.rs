@@ -100,8 +100,8 @@ pub struct ScaleColorDiscrete {
     /// fills would otherwise be quadratic). Kept in sync with `levels`.
     level_index: HashMap<String, usize>,
     palette: Vec<RGBAColor>,
-    /// Keep levels in sorted (lexicographic) order instead of first-seen
-    /// order — see [`ScaleColorDiscrete::sorted`].
+    /// Keep levels in R's sorted order (the default, #560) instead of the
+    /// order set by [`with_levels`](ScaleColorDiscrete::with_levels).
     sorted: bool,
     /// A palette computed for the number of levels (#408: ggplot2's
     /// `hue_pal()` / `viridis_pal()` spread their colours over `n`);
@@ -288,7 +288,7 @@ impl ScaleColorDiscrete {
             levels: Vec::new(),
             level_index: HashMap::new(),
             palette: DEFAULT_PALETTE.to_vec(),
-            sorted: false,
+            sorted: true,
             // ggplot2's default: `hue_pal()` over the number of levels.
             generated: Some(GeneratedPalette::Hue(HuePalette::default())),
         }
@@ -302,10 +302,10 @@ impl ScaleColorDiscrete {
         self
     }
 
-    /// Order levels lexicographically (instead of first appearance) so a given
-    /// level always gets the same palette colour and legend position across
-    /// charts, whatever order the data arrives in — no need to pre-sort levels
-    /// and repeat a manual palette per chart.
+    /// Order levels as R's `sort()` so a given level always gets the same
+    /// palette colour and legend position, whatever order the data arrives
+    /// in. The default since #560 (ggplot2's factor levels); undoes
+    /// [`with_levels`](Self::with_levels)' fixed order.
     pub fn sorted(mut self) -> Self {
         self.sorted = true;
         self.resort();
@@ -316,7 +316,7 @@ impl ScaleColorDiscrete {
         if !self.sorted {
             return;
         }
-        self.levels.sort();
+        super::level_order::sort_levels(&mut self.levels);
         self.level_index = self
             .levels
             .iter()
@@ -340,7 +340,9 @@ impl ScaleColorDiscrete {
     /// Pre-seed the factor levels (order), so each level keeps a fixed palette
     /// color regardless of which levels are present in the data — e.g. for a
     /// legend whose series can be toggled without the colors reshuffling.
+    /// The levels keep this order; levels only in the data follow them.
     pub fn with_levels(mut self, levels: Vec<String>) -> Self {
+        self.sorted = false;
         self.levels.clear();
         self.level_index.clear();
         for l in levels {
@@ -387,6 +389,10 @@ impl ScaleColorDiscrete {
 impl Scale for ScaleColorDiscrete {
     fn aesthetic(&self) -> Aesthetic {
         self.aesthetic.clone()
+    }
+
+    fn keep_data_order(&mut self) {
+        self.sorted = false;
     }
 
     fn train(&mut self, values: &[Value]) {

@@ -305,6 +305,45 @@ fn transform_column(
     any_changed.then_some(transformed)
 }
 
+/// Geoms and stats (by name) whose discrete levels keep data order (#560):
+/// chart types beyond ggplot2 where the order carries the meaning — a
+/// Pareto's descending bars, a waterfall's steps, a funnel's stages, a
+/// parliament's seating, a hierarchy's layout. ggplot2's own geoms sort.
+const KEEPS_DATA_ORDER: &[&str] = &[
+    "waterfall",
+    "pareto",
+    "funnel",
+    "lollipop",
+    "dumbbell",
+    "bullet",
+    "marimekko",
+    "waffle",
+    "tilemap",
+    "packed_bubble",
+    "pack",
+    "variable_pie",
+    "wordcloud",
+    "venn",
+    "timeline",
+    "calendar",
+    "flags",
+    "windbarb",
+    "xrange",
+    "treemap",
+    "partition",
+    "tree",
+    "sankey",
+    "chord",
+    "arcdiagram",
+    "network",
+    "dag",
+    "candlestick",
+    "heikin_ashi",
+    "renko",
+    "point_figure",
+    "flow",
+];
+
 /// The grammar pipeline: transforms a GGPlot specification into render-ready data.
 pub struct PlotBuilder;
 
@@ -340,7 +379,15 @@ impl PlotBuilder {
             layer_svg_attrs,
             svg_title: _,
             svg_desc: _,
+            levels_in_data_order,
         } = plot;
+        // #560: discrete levels sort as R's factors, except for chart types
+        // whose order is the point (a Pareto, a waterfall, …) or on request.
+        let data_order = levels_in_data_order
+            || layers.iter().any(|l| {
+                KEEPS_DATA_ORDER.contains(&l.geom.name())
+                    || KEEPS_DATA_ORDER.contains(&l.stat.name())
+            });
         let mut theme = theme;
         if theme.aspect_ratio.is_none() {
             theme.aspect_ratio = default_aspect_ratio;
@@ -386,6 +433,9 @@ impl PlotBuilder {
         };
 
         let mut scale_set = ScaleSet::new();
+        if data_order {
+            scale_set.set_data_order();
+        }
 
         // Add user-specified scales
         for s in user_scales {
@@ -520,7 +570,8 @@ impl PlotBuilder {
         }
 
         // Compute facet panels
-        let (panels, panels_data) = Self::compute_facets(&facet, &built_layers, &plot_data);
+        let (panels, panels_data) =
+            Self::compute_facets(&facet, &built_layers, &plot_data, data_order);
 
         // Compute suppressed aesthetics from show_legend flags.
         let mut suppressed_aes = Self::compute_suppressed_aes(&built_layers);
@@ -670,6 +721,7 @@ impl PlotBuilder {
         facet: &Facet,
         built_layers: &[BuiltLayer],
         _plot_data: &DataFrame,
+        data_order: bool,
     ) -> (Vec<Panel>, Vec<Vec<DataFrame>>) {
         match facet {
             Facet::None => (vec![], vec![]),
@@ -682,8 +734,8 @@ impl PlotBuilder {
                 as_table,
                 ..
             } => {
-                // Explicit levels (#329), else unique values across all
-                // layers in first-appearance order.
+                // Explicit levels (#329), else the unique values across all
+                // layers in R's sorted order (a factor's levels, #560).
                 let mut levels: Vec<String> = fixed.clone().unwrap_or_default();
                 for bl in built_layers.iter().filter(|_| fixed.is_none()) {
                     if let Some(col) = column_or_raw(&bl.data, var) {
@@ -694,6 +746,9 @@ impl PlotBuilder {
                             }
                         }
                     }
+                }
+                if fixed.is_none() && !data_order {
+                    crate::scale::level_order::sort_levels(&mut levels);
                 }
 
                 // Panels will be positioned during rendering (depends on layout)
@@ -792,6 +847,23 @@ impl PlotBuilder {
                     }
                 }
 
+                // R's sorted order unless given (#560), the "(all)" margin
+                // last.
+                let sort = |levels: &mut Vec<String>| {
+                    if !data_order {
+                        crate::scale::level_order::sort_levels(levels);
+                    }
+                    if let Some(i) = levels.iter().position(|l| l == Self::MARGIN_LEVEL) {
+                        let m = levels.remove(i);
+                        levels.push(m);
+                    }
+                };
+                if fixed_rows.is_none() {
+                    sort(&mut row_levels);
+                }
+                if fixed_cols.is_none() {
+                    sort(&mut col_levels);
+                }
                 if row_levels.is_empty() {
                     row_levels.push("".to_string());
                 }

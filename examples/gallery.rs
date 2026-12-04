@@ -633,6 +633,8 @@ fn polar() -> Result<(), Box<dyn std::error::Error>> {
     let mut theme = theme_minimal();
     theme.axis_text_x.visible = false;
     GGPlot::new(df)
+        // weekdays / months / axes in their own order, not alphabetical
+        .levels_in_data_order()
         .aes(Aes::new().x("day").y("value").fill("day"))
         .geom_col()
         .coord_polar()
@@ -1945,6 +1947,8 @@ fn radar() -> Result<(), Box<dyn std::error::Error>> {
     }
     let df = df! { "axis" => ax, "model" => se, "score" => v }?;
     GGPlot::new(df)
+        // weekdays / months / axes in their own order, not alphabetical
+        .levels_in_data_order()
         .aes(Aes::new().x("axis").y("score").color("model").fill("model"))
         .geom_polygon_with(GeomPolygon {
             alpha: 0.18,
@@ -2177,6 +2181,8 @@ fn ridges() -> Result<(), Box<dyn std::error::Error>> {
     }
     let df = df! { "temp" => t, "month" => m }?;
     GGPlot::new(df)
+        // weekdays / months / axes in their own order, not alphabetical
+        .levels_in_data_order()
         .aes(Aes::new().x("temp").y("month").fill("month"))
         .geom_density_ridges_with(GeomDensityRidges {
             alpha: 0.85,
@@ -2379,6 +2385,8 @@ fn radial() -> Result<(), Box<dyn std::error::Error>> {
     }?;
     let half = std::f64::consts::FRAC_PI_2;
     GGPlot::new(df)
+        // weekdays / months / axes in their own order, not alphabetical
+        .levels_in_data_order()
         .aes(Aes::new().x("month").y("rain").fill("rain"))
         .geom_col()
         .scale_fill_viridis_c()

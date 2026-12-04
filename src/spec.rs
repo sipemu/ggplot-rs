@@ -92,6 +92,9 @@ pub struct PlotSpec {
     /// `fill` (`"#rrggbb"`), `alpha`, `label`. Dates as `"YYYY-MM-DD"`.
     #[serde(default)]
     pub bands: Vec<BandSpec>,
+    /// Discrete level order: `"sorted"` (default, ggplot2's factor levels)
+    /// or `"data"` (first appearance, R's `fct_inorder`; #560).
+    pub level_order: Option<String>,
 }
 
 /// A shaded region ([`crate::annotate::Band`]).
@@ -1093,6 +1096,15 @@ pub fn build_plot_with_data(
     }
     for b in &spec.bands {
         plot = plot.band(b.to_band()?);
+    }
+    match spec.level_order.as_deref() {
+        None | Some("sorted") => {}
+        Some("data") => plot = plot.levels_in_data_order(),
+        Some(o) => {
+            return Err(format!(
+                "level_order: '{o}' (expected \"sorted\" or \"data\")"
+            ))
+        }
     }
     if spec.svg_classes == Some(true) {
         plot = plot.svg_semantic_classes(true);
@@ -2294,6 +2306,23 @@ mod tests {
             .unwrap_err();
             assert!(e.contains("bands"), "{bad}: {e}");
         }
+    }
+
+    #[test]
+    fn level_order_sorted_or_data() {
+        let spec = |o: &str| {
+            format!(
+                r#"{{ "data": {{"x": ["b", "a"], "y": [1, 2]}}, "aes": {{"x": "x", "y": "y"}},
+                     "layers": [{{"geom": "col"}}]{o} }}"#
+            )
+        };
+        let levels = |svg: String| svg.contains(r#"data-xlevels="[&quot;a&quot;,&quot;b&quot;]""#);
+        assert!(levels(render(&spec("")).unwrap()), "sorted by default");
+        assert!(!levels(
+            render(&spec(r#", "level_order": "data""#)).unwrap()
+        ));
+        let e = render(&spec(r#", "level_order": "random""#)).unwrap_err();
+        assert!(e.contains("level_order"), "{e}");
     }
 
     #[test]

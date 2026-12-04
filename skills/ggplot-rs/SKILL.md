@@ -140,6 +140,10 @@ With polars (default feature): `GGPlot::new(df!{ "x" => [1.0, 2.0], "y" => [3.0,
 - **Labels:** `title subtitle caption tag xlab ylab`. Axis and legend titles
   default to the mapped column (or the stat's `count` / `density`), as in
   ggplot2 — set `xlab`/`ylab` for readable names, `xlab("")` to drop one.
+- **Category order:** discrete levels sort as ggplot2's factors (alphabetical,
+  numbers by value); `.levels_in_data_order()` keeps first appearance
+  (`fct_inorder`), a scale's limits / levels set one order. Pareto, waterfall,
+  funnel and hierarchy charts keep data order.
 - **Shaded regions:** `.band_x(from, to)` / `.band_y(from, to)` shade the panel
   behind the data in every facet; `.band(Band::x(a, b).fill((244, 162, 97)).alpha(0.3).label("Q2"))`.
 - **Theme:** `.theme_minimal()` / `.theme_bw()` / `.theme_classic()` / `.theme_test()` … or

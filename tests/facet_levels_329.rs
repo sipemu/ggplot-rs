@@ -34,9 +34,15 @@ fn labels(p: GGPlot) -> Vec<String> {
     p.build().panels.iter().map(|p| p.label.clone()).collect()
 }
 
+/// #560: panels follow sorted levels, as ggplot2's factor levels (numbers
+/// by value); `levels_in_data_order()` keeps first appearance.
 #[test]
-fn default_is_first_appearance_order() {
-    assert_eq!(labels(plot().facet_wrap("week", None)), ["2", "1", "4"]);
+fn default_is_sorted_order() {
+    assert_eq!(labels(plot().facet_wrap("week", None)), ["1", "2", "4"]);
+    assert_eq!(
+        labels(plot().levels_in_data_order().facet_wrap("week", None)),
+        ["2", "1", "4"]
+    );
 }
 
 #[test]
