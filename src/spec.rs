@@ -1944,10 +1944,15 @@ fn apply_color_scale(
             parsed.sort_by_key(|(k, _)| rank(k));
         }
         let refs: Vec<(&str, RGBAColor)> = parsed.iter().map(|(k, c)| (k.as_str(), *c)).collect();
+        let mut sc = crate::scale::manual::ScaleManual::new(aes.clone(), refs);
+        if s.levels.is_some() {
+            // the given order, not sorted levels (#560)
+            crate::scale::Scale::keep_data_order(&mut sc);
+        }
         return Ok(if aes == Aesthetic::Color {
-            plot.scale_color_manual(refs)
+            plot.scale_color(sc)
         } else {
-            plot.scale_fill_manual(refs)
+            plot.scale_fill(sc)
         });
     }
     let bins = s.bins.unwrap_or(5).max(1);
