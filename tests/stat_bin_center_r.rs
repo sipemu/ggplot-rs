@@ -1,5 +1,6 @@
-//! Regression: stat_bin / stat_bin2d match ggplot2 4.0.3 — width = range/(bins-1)
-//! and bins aligned to 0, not started at the data minimum.
+//! Regression: stat_bin / stat_bin2d match ggplot2 4.0.3 — width = range/(bins-1);
+//! a bin count centres the first bin on the data minimum (#561), stat_bin2d
+//! puts an edge on 0.
 use ggplot_rs::data::DataFrame;
 use ggplot_rs::prelude::*;
 use ggplot_rs::scale::scale_set::ScaleSet;
@@ -22,6 +23,38 @@ fn bins_centered_like_ggplot2() {
         "first bin xmin {xmin0}, want ~-0.17069"
     );
     assert_eq!(count0, 2.0, "first bin count");
+}
+
+/// #561: a bin count anchors the bins on the data minimum
+/// (`boundary = min - width/2`), not on 0 — the two agree only when the
+/// minimum is a multiple of the width, as in the test above.
+#[test]
+fn bins_anchored_on_the_data_minimum_like_ggplot2() {
+    // R: x <- 12 + ((0:99 * 37) %% 101) / 3; geom_histogram(bins = 30)
+    let x: Vec<Value> = (0..100)
+        .map(|i| Value::Float(12.0 + ((i * 37) % 101) as f64 / 3.0))
+        .collect();
+    let built = GGPlot::new(vec![("x".to_string(), x)])
+        .aes(Aes::new().x("x"))
+        .geom_histogram()
+        .build();
+    let d = &built.layers[0].data;
+    assert_eq!(d.nrows(), 30);
+    let col = |c: &str| -> Vec<f64> {
+        d.column(c)
+            .unwrap()
+            .iter()
+            .map(|v| v.as_f64().unwrap())
+            .collect()
+    };
+    let (xmin, xmax, count) = (col("xmin"), col("xmax"), col("count"));
+    assert!((xmin[0] - 11.4252873563).abs() < 1e-9, "first edge {}", xmin[0]);
+    assert!((xmax[29] - 45.9080459770).abs() < 1e-9, "last edge {}", xmax[29]);
+    let r = [
+        2, 4, 3, 4, 3, 3, 4, 3, 4, 3, 4, 3, 4, 3, 4, 3, 3, 4, 3, 3, 3, 4, 3, 4, 3, 3, 4, 3, 4, 2,
+    ];
+    let got: Vec<i32> = count.iter().map(|&c| c as i32).collect();
+    assert_eq!(got, r, "counts per bin");
 }
 
 #[test]

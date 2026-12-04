@@ -14,8 +14,8 @@ pub(crate) fn aligned_bins_at(min: f64, max: f64, width: f64, boundary: f64) -> 
     (origin, n)
 }
 
-/// 1-D histogram alignment: a *bin* is centered on 0 (`boundary = width/2`),
-/// matching `geom_histogram`.
+/// 1-D histogram alignment for a set binwidth: a *bin* is centered on 0
+/// (`boundary = width/2`), matching `geom_histogram(binwidth =)`.
 fn aligned_bins(min: f64, max: f64, width: f64) -> (f64, usize) {
     aligned_bins_at(min, max, width, width / 2.0)
 }
@@ -77,10 +77,11 @@ impl Stat for StatBin {
             (min, max)
         };
 
-        // Match ggplot2's bin_breaks: for a bin count, width spans the range in
-        // `bins - 1` steps; bins are then aligned to `boundary = width/2` so a
-        // bin is centered on 0 (the origin is shifted left of the data min),
-        // rather than starting exactly at the data minimum.
+        // Match ggplot2 4.0's bin breaks. A binwidth aligns to `boundary =
+        // width/2` (a bin centred on 0, `bin_breaks_width`). A bin count
+        // spans the range in `bins - 1` steps with `boundary = min - width/2`
+        // (`bin_breaks_bins`): the first bin is centred on the data minimum,
+        // the last on the maximum (#561).
         let (bin_width, origin, n_bins) = if let Some(bw) = self.binwidth {
             let (o, n) = aligned_bins(min, max, bw);
             (bw, o, n)
@@ -88,7 +89,7 @@ impl Stat for StatBin {
             (max - min, min, 1)
         } else {
             let bw = (max - min) / (self.bins - 1) as f64;
-            let (o, n) = aligned_bins(min, max, bw);
+            let (o, n) = aligned_bins_at(min, max, bw, min - bw / 2.0);
             (bw, o, n)
         };
         // ggplot2's default bins are right-closed: (a, b]. A point on a
