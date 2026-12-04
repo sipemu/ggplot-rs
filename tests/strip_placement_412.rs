@@ -46,7 +46,8 @@ fn y_of(s: &str, label: &str) -> f64 {
 #[test]
 fn outside_strip_below_the_axis_labels() {
     let (inside, outside) = (svg(false), svg(true));
-    // Inside: strip above the "5" tick label; outside: below it.
-    assert!(y_of(&inside, "c1") < y_of(&inside, "5"));
-    assert!(y_of(&outside, "c1") > y_of(&outside, "5"));
+    // Inside: strip above the "5.0" tick label (R's labels for breaks
+    // 0, 2.5, …, #567); outside: below it.
+    assert!(y_of(&inside, "c1") < y_of(&inside, "5.0"));
+    assert!(y_of(&outside, "c1") > y_of(&outside, "5.0"));
 }

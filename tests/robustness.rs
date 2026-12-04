@@ -196,23 +196,23 @@ fn continuous_bars_do_not_overlap() {
 }
 
 /// Breaks on a narrow range get enough decimals to be distinguishable
-/// (they used to all read "0.99"), and unchanged output where 2 decimals do.
+/// (they used to all read "0.99"); every label as R's format() (#567).
 #[test]
 fn narrow_range_axis_labels_are_distinct() {
     use ggplot_rs::scale::util::format_numbers;
     assert_eq!(
         format_numbers(&[0.99, 0.992, 0.994, 0.996]),
-        ["0.99", "0.992", "0.994", "0.996"]
+        ["0.990", "0.992", "0.994", "0.996"]
     );
     assert_eq!(
         format_numbers(&[0.0, 2.5, 5.0, 7.5]),
-        ["0", "2.5", "5", "7.5"]
+        ["0.0", "2.5", "5.0", "7.5"]
     );
     assert_eq!(
         format_numbers(&[0.001, 0.01, 0.1, 1.0]),
-        ["0.001", "0.01", "0.1", "1"]
+        ["0.001", "0.010", "0.100", "1.000"]
     );
-    assert_eq!(format_numbers(&[-0.0001, 0.0]), ["-0.0001", "0"]);
+    assert_eq!(format_numbers(&[-0.0001, 0.0]), ["-1e-04", "0e+00"]);
 
     let svg = GGPlot::new(vec![
         col("x", floats(&[1.0, 2.0, 3.0])),

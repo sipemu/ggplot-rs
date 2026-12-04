@@ -46,7 +46,7 @@ fn bar_on_binned_x_counts_per_bin() {
         .into_iter()
         .map(|(_, l)| l)
         .collect();
-    assert_eq!(labels, ["0", "2.5", "5", "7.5", "10"]);
+    assert_eq!(labels, ["0.0", "2.5", "5.0", "7.5", "10.0"]);
 }
 
 #[test]

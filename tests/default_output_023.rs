@@ -19,6 +19,9 @@
 //! Geom defaults followed ggplot2 4.0 (#564): grey35 bars without an
 //! outline, unfilled densities, 2.3 pt points, boxplots without staples.
 //!
+//! Labels as R's format() (#567), side legends centred (#566) and
+//! facet_wrap's wrap_dims layout (#565) changed them again.
+//!
 //! `all_positive_stack`'s hash changed under #169 (0.24): see that case's
 //! own data-fn comment below and CHANGELOG's `[0.24.0]` entry — a
 //! documented follow-up, not a regression.
@@ -199,19 +202,19 @@ fn ncol_truncates_data() -> Cols {
 
 fn expected() -> Vec<(&'static str, u64)> {
     vec![
-        ("dodge_facet", 0x24a40f28906585a6 /* #410 key glyph */),
+        ("dodge_facet", 0x7f6f0abc16d8ff8f /* #410 key glyph */),
         (
             "dodge_single_panel",
-            0x50c3c2d3ec9035dd, /* #410 key glyph */
+            0xd92a99fe0a9a95f9, /* #410 key glyph */
         ),
-        ("jitter_facet", 0x6da2d5a99aa9bf0b),
+        ("jitter_facet", 0xd54e4af0711dcd1f),
         (
             "stack_mixed_sign",
-            0xc8f2cb2518ad04c0, /* #408 hue_pal default palette */
+            0x1985527a3afa32a1, /* #408 hue_pal default palette */
         ),
         (
             "fill_mixed_sign",
-            0x425994a6bd05484c, /* #408 hue_pal default palette */
+            0x0f679badfaf7f8c3, /* #408 hue_pal default palette */
         ),
         // #169 (0.24): geom_col()'s default position changed from
         // PositionIdentity to PositionStack (ggplot2 parity) — two
@@ -220,7 +223,7 @@ fn expected() -> Vec<(&'static str, u64)> {
         // [0.24.0].
         (
             "all_positive_stack",
-            0xb9dadd3d3a48a573, /* #408 hue_pal default palette */
+            0x782c29527d653afb, /* #408 hue_pal default palette */
         ),
         // #237 (fix/size-legend-keys-236): the `shape` legend's key glyph
         // has no mapped colour of its own, so it now falls back to
@@ -229,23 +232,23 @@ fn expected() -> Vec<(&'static str, u64)> {
         // follow-up, not a regression. See CHANGELOG [Unreleased].
         (
             "two_discrete_guides",
-            0xb044ba6818be8adf, /* #408 hue_pal default palette */
+            0xd364bc974a515e4d, /* #408 hue_pal default palette */
         ),
         (
             "one_discrete_guide",
-            0xb2444f03a028f6a5, /* #408 hue_pal default palette */
+            0x6433577ba73e9033, /* #408 hue_pal default palette */
         ),
         (
             "ncol_fits",
-            0x82b58437d68bb795, /* #408 hue_pal default palette */
+            0xe5adfa802bdf6777, /* #408 hue_pal default palette */
         ),
         (
             "ncol_reduces",
-            0x338ff4fdd1adff3c, /* #408 hue_pal default palette */
+            0xa3e18d377a1dace1, /* #408 hue_pal default palette */
         ),
         (
             "ncol_truncates",
-            0xee199ddbc2e28965, /* #408 hue_pal default palette */
+            0x1c0a7c289cc6fe0a, /* #408 hue_pal default palette */
         ),
     ]
 }

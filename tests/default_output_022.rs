@@ -28,6 +28,9 @@
 //! Geom defaults followed ggplot2 4.0 (#564): grey35 bars without an
 //! outline, unfilled densities, 2.3 pt points, boxplots without staples.
 //!
+//! Labels as R's format() (#567), side legends centred (#566) and
+//! facet_wrap's wrap_dims layout (#565) changed them again.
+//!
 //! Runs in every feature configuration (no polars/plotters/sf-only API), so
 //! it is part of every `cargo test` job, including `--no-default-features`
 //! and `--no-default-features --features sf`.
@@ -296,17 +299,17 @@ const SMOOTH_HASH: u64 = 0x3b12ae7c4bb7bf23;
 /// in the commit that causes it, and add a CHANGELOG "Changed" line.
 fn expected() -> Vec<(&'static str, u64)> {
     vec![
-        ("point", 0x2a50f838a17395aa), // #410 key glyph
-        ("line", 0x4fa751608425151e),  // #410 key glyph
+        ("point", 0x0a66735ef9fd7daa), // #410 key glyph
+        ("line", 0xd066eb92f1bec2b9),  // #410 key glyph
         // #411: xend / yend train the position scales (ggplot2), so the
         // segments no longer run off the panel.
-        ("segment", 0xb67cc5236f0fa7be),
-        ("bar", 0x8da292ade732041e),
-        ("col", 0xea2569e8232b614f), // #408 hue_pal default palette
+        ("segment", 0xf52d9eb18a2a5730),
+        ("bar", 0x5c43cb5843b5a1ac),
+        ("col", 0xf6674f0ecf1dbfc7), // #408 hue_pal default palette
         // the bar tooltips' bin edges are rounded to the bin width's
         // precision ("[223.4, 230.7)", not raw floats) — a documented
         // follow-up, not a regression
-        ("histogram", 0x88f4f304e631c210),
+        ("histogram", 0xbcbfae9ea409d866),
         ("boxplot", 0x68f012111648113f),
         // 0.24.0 (sipemu/ggplot-rs#171 review finding 5): geom_area()'s
         // default position changed from PositionIdentity to
@@ -314,18 +317,18 @@ fn expected() -> Vec<(&'static str, u64)> {
         ("area", 0xa71c7d45209c710b),
         ("ribbon", 0x0d423ecbb41a18b1),
         ("step", 0x05f1f88bfa8167ba),
-        ("density", 0x2d97cdfe592a1d6b),
-        ("tile", 0x131b2e599f1f4a76),
+        ("density", 0x6151871d8447f69b),
+        ("tile", 0x2ba85ca649e4cd77),
         ("smooth", SMOOTH_HASH),
-        ("polar", 0xd3696eb0b0975986), // #411 polar guides (rings / spokes / labels)
-        ("facet", 0x983280d2155b8f98),
-        ("facet_stack", 0x8b7641e5be596e9f), // #408 hue_pal default palette
-        ("flip", 0x453fe2673a5f35c3),
+        ("polar", 0x3ccd0ab2ddb8c822), // #411 polar guides (rings / spokes / labels)
+        ("facet", 0x8252f4b60364bbf7),
+        ("facet_stack", 0x9c02f91178d6f7d5), // #408 hue_pal default palette
+        ("flip", 0x4766df8f6d4000b3),
         ("text", 0xe7f4c7644ef34f0b),
-        ("text_dodge", 0x73c50c48dbdbc37e), // #408 hue_pal default palette
+        ("text_dodge", 0xae6edfe88ac08edc), // #408 hue_pal default palette
         ("violin", 0x608282e8b25eaebd),
-        ("errorbar", 0x506d523ef97afab9),
-        ("errorbar_dodge", 0x120acd1dcb6a60dc), // #408 hue_pal default palette
+        ("errorbar", 0x3473e0cda800b193),
+        ("errorbar_dodge", 0x3da612868c712291), // #408 hue_pal default palette
         // #237 (fix/size-legend-keys-236): a legend key with no mapped
         // colour of its own (here, `size`'s swatch) now falls back to
         // `theme.geom.ink`, then `theme.legend_text.color`, instead of a
@@ -333,9 +336,9 @@ fn expected() -> Vec<(&'static str, u64)> {
         // default theme's `legend_text.color` is pure black, not that old
         // grey, so this plot's unmapped swatch colour changes too. See
         // CHANGELOG [Unreleased].
-        ("size", 0x0862441b8b866c2f),
-        ("wide_axis", 0x4d009883b496a089),
-        ("big_legend", 0x3efa6bed3b83deb6), // #408 hue_pal default palette
+        ("size", 0x7fa0b2886f5a1354),
+        ("wide_axis", 0xb365bb47977d72f3),
+        ("big_legend", 0x65411fa1f52d47db), // #408 hue_pal default palette
     ]
 }
 

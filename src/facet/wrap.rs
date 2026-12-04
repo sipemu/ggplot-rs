@@ -23,6 +23,37 @@ pub fn wrap_cell(
     (if as_table { row } else { nrow - 1 - row }, col)
 }
 
+/// The default number of columns for `n` wrapped panels — ggplot2's
+/// `wrap_dims()` from R's `n2mfrow()` (#565): one row up to 3 panels, two
+/// up to 6, three up to 12 (1×3, 2×2, 2×3, 3×3, 3×4), a near-square grid
+/// beyond.
+pub fn default_ncol(n: usize) -> usize {
+    match n {
+        0..=3 => n.max(1),
+        4..=6 => n.div_ceil(2),
+        7..=12 => n.div_ceil(3),
+        _ => {
+            // n2mfrow: (ceil(√n), ceil(n / that)), trimmed while it still
+            // fits; wrap_dims takes its first entry as the columns
+            let a = (n as f64).sqrt().ceil() as usize;
+            let mut rc = (a, n.div_ceil(a));
+            loop {
+                if rc.0 * rc.1 <= n {
+                    break;
+                }
+                if rc.0 * (rc.1 - 1) >= n {
+                    rc.1 -= 1;
+                } else if (rc.0 - 1) * rc.1 >= n {
+                    rc.0 -= 1;
+                } else {
+                    break;
+                }
+            }
+            rc.0
+        }
+    }
+}
+
 /// Compute panel layout for facet_wrap.
 pub fn compute_wrap_panels(
     levels: &[String],
@@ -35,10 +66,7 @@ pub fn compute_wrap_panels(
         return vec![];
     }
 
-    let ncol = ncol.unwrap_or_else(|| {
-        let sqrt = (n as f64).sqrt().ceil() as usize;
-        sqrt.max(1)
-    });
+    let ncol = ncol.unwrap_or_else(|| default_ncol(n));
     let nrow = n.div_ceil(ncol);
 
     let panel_width = total_area.width / ncol as f64;
@@ -230,5 +258,19 @@ mod cell_tests {
         // as.table = FALSE: the first row at the bottom.
         let b: Vec<_> = (0..5).map(|i| wrap_cell(i, 5, 3, false, false)).collect();
         assert_eq!(b, [(1, 0), (1, 1), (1, 2), (0, 0), (0, 1)]);
+    }
+}
+
+#[cfg(test)]
+mod default_ncol_tests {
+    /// R: sapply(1:30, function(n) ggplot2::wrap_dims(n)[2])
+    #[test]
+    fn matches_ggplot2_wrap_dims() {
+        let r = [
+            1, 2, 3, 2, 3, 3, 3, 3, 3, 4, 4, 4, 4, 4, 4, 4, 5, 5, 5, 5, 5, 5, 5, 5, 5, 6, 6, 6, 6,
+            6,
+        ];
+        let got: Vec<usize> = (1..=30).map(super::default_ncol).collect();
+        assert_eq!(got, r);
     }
 }

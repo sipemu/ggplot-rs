@@ -562,13 +562,26 @@ pub(crate) fn legend_position(
     };
     // #413: `legend_box_spacing` replaces the panel-facing margin side.
     let om = theme.legend_margin_outer();
+    // #566: a side legend is centred on the panel (or plot) height, as
+    // ggplot2's `legend.justification = "center"`; the title reaches
+    // `title_lift` above the origin. Without an estimate, at the top.
+    let ref_h = if theme.legend_location_plot {
+        canvas.height - theme.plot_margin.top - theme.plot_margin.bottom
+    } else {
+        plot_area.height
+    };
+    let side_y = {
+        let box_h = legend_size_hint.1 + title_lift;
+        let free = ref_h - om.top - om.bottom - box_h;
+        if legend_size_hint.1 > 0.0 && free > 0.0 {
+            ref_y + om.top + free / 2.0 + title_lift
+        } else {
+            ref_y + om.top
+        }
+    };
     match theme.legend_position {
-        LegendPosition::Right => (
-            plot_area.x + plot_area.width + om.left,
-            ref_y + om.top,
-            false,
-        ),
-        LegendPosition::Left => (om.left, ref_y + om.top, false),
+        LegendPosition::Right => (plot_area.x + plot_area.width + om.left, side_y, false),
+        LegendPosition::Left => (om.left, side_y, false),
         LegendPosition::Top => (
             ref_x + om.left,
             plot_area.y - legend_band_height(theme, legend_extra_rows) + om.top,

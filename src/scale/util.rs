@@ -332,45 +332,72 @@ pub fn nice_step(raw: f64) -> f64 {
     nice * magnitude
 }
 
-/// Format a number nicely, removing trailing zeros.
-/// Format a set of break values together: like [`format_number`] (integers
-/// verbatim, otherwise up to 2 decimals, trailing zeros trimmed), but with as
-/// many extra decimals as needed so that distinct breaks get distinct labels
-/// and no non-zero break prints as "0" — e.g. breaks 0.990/0.992/0.994 read
-/// "0.99, 0.992, 0.994" instead of "0.99, 0.99, 0.99", and a log tick at 0.001
-/// no longer reads "0". Output is unchanged whenever 2 decimals suffice.
+/// Format a set of break values together as R's `format()` does for
+/// ggplot2's default labels (#567): one shared number of decimals, enough
+/// for every value's significant digits (up to 7) — `0.00 0.05 0.10`,
+/// `0.0 2.5 5.0` — and scientific notation where it is narrower than fixed
+/// (`0e+00 1e+05 2e+05`), as R with `scipen = 0`.
 pub fn format_numbers(values: &[f64]) -> Vec<String> {
-    fn fmt(v: f64, decimals: usize) -> String {
-        if v == v.round() && v.abs() < 1e10 {
-            return format!("{}", v as i64);
+    const DIGITS: i32 = 7;
+    // (exponent, significant digits) of a finite value, as R's scientific()
+    let sci = |x: f64| -> (i32, i32) {
+        if x == 0.0 {
+            return (0, 1);
         }
-        let s = format!("{v:.decimals$}");
-        let s = s.trim_end_matches('0').trim_end_matches('.');
-        if s == "-0" {
-            "0".to_string()
-        } else {
-            s.to_string()
+        let mut kp = x.abs().log10().floor() as i32;
+        let mut alpha = x.abs() / 10f64.powi(kp);
+        let scale = 10f64.powi(DIGITS - 1);
+        alpha = (alpha * scale).round() / scale;
+        if alpha >= 10.0 {
+            alpha /= 10.0;
+            kp += 1;
         }
-    }
-    let ok = |labels: &[String]| {
-        let distinct = values
-            .iter()
-            .zip(labels)
-            .all(|(a, la)| values.iter().zip(labels).all(|(b, lb)| a == b || la != lb));
-        let nonzero = values
-            .iter()
-            .zip(labels)
-            .all(|(v, l)| *v == 0.0 || l != "0");
-        distinct && nonzero
+        let m = format!("{:.*}", (DIGITS - 1) as usize, alpha);
+        let m = m.trim_end_matches('0').trim_end_matches('.');
+        (kp, m.chars().filter(char::is_ascii_digit).count() as i32)
     };
-    let mut labels = Vec::new();
-    for decimals in 2..=12 {
-        labels = values.iter().map(|&v| fmt(v, decimals)).collect();
-        if ok(&labels) {
-            break;
-        }
+    let finite: Vec<f64> = values.iter().copied().filter(|v| v.is_finite()).collect();
+    if finite.is_empty() {
+        return values.iter().map(|v| format!("{v}")).collect();
     }
-    labels
+    let neg = finite.iter().any(|&v| v < 0.0) as i32;
+    let (mut left, mut rgt, mut mxe, mut mne, mut mxns) = (1, 0, i32::MIN, i32::MAX, 1);
+    for &x in &finite {
+        let (kp, nsig) = sci(x);
+        left = left.max(if kp >= 0 { kp + 1 } else { 1 });
+        rgt = rgt.max(nsig - kp - 1);
+        mxe = mxe.max(kp);
+        mne = mne.min(kp);
+        mxns = mxns.max(nsig);
+    }
+    let fixed_w = neg + left + if rgt > 0 { rgt + 1 } else { 0 };
+    let exp_w = if mxe >= 100 || mne <= -100 { 3 } else { 2 };
+    let sci_w = neg + if mxns > 1 { mxns + 1 } else { mxns } + 2 + exp_w;
+    values
+        .iter()
+        .map(|&v| {
+            if !v.is_finite() {
+                format!("{v}")
+            } else if fixed_w <= sci_w {
+                let s = format!("{:.*}", rgt.max(0) as usize, v);
+                // no "-0" / "-0.00"
+                if s.starts_with('-') && s[1..].chars().all(|c| c == '0' || c == '.') {
+                    s[1..].to_string()
+                } else {
+                    s
+                }
+            } else {
+                let s = format!("{:.*e}", (mxns - 1).max(0) as usize, v);
+                // Rust's 1e5 → R's 1e+05
+                let (m, e) = s.split_once('e').unwrap_or((&s, "0"));
+                let (sign, digits) = match e.strip_prefix('-') {
+                    Some(d) => ('-', d),
+                    None => ('+', e),
+                };
+                format!("{m}e{sign}{digits:0>width$}", width = exp_w as usize)
+            }
+        })
+        .collect()
 }
 
 pub fn format_number(v: f64) -> String {
@@ -414,6 +441,42 @@ pub(crate) fn format_number_opt(v: f64, locale: Option<&crate::locale::Locale>) 
     match locale {
         Some(l) => format_number_locale(v, l),
         None => format_number(v),
+    }
+}
+
+#[cfg(test)]
+mod r_format_tests {
+    use super::format_numbers;
+
+    /// R: format(x, trim = TRUE) — ggplot2's default continuous labels.
+    #[test]
+    fn labels_match_r_format() {
+        let cases: &[(&[f64], &[&str])] = &[
+            (&[0.0, 0.05, 0.1], &["0.00", "0.05", "0.10"]),
+            (
+                &[0.0, 2.5, 5.0, 7.5, 10.0],
+                &["0.0", "2.5", "5.0", "7.5", "10.0"],
+            ),
+            (&[0.0, 1e5, 2e5], &["0e+00", "1e+05", "2e+05"]),
+            (&[0.0, 250000.0, 500000.0], &["0", "250000", "500000"]),
+            (&[10.0, 20.0, 30.0, 40.0], &["10", "20", "30", "40"]),
+            (
+                &[0.001, 0.1, 10.0, 1000.0],
+                &["1e-03", "1e-01", "1e+01", "1e+03"],
+            ),
+            (
+                &[-1.0, -0.5, 0.0, 0.5, 1.0],
+                &["-1.0", "-0.5", "0.0", "0.5", "1.0"],
+            ),
+            (&[1.0, 10.0, 100.0, 1000.0], &["1", "10", "100", "1000"]),
+            (&[0.99, 0.992, 0.994], &["0.990", "0.992", "0.994"]),
+            (&[1.5, 2.0, 2.5], &["1.5", "2.0", "2.5"]),
+            (&[2e6, 4e6, 6e6], &["2e+06", "4e+06", "6e+06"]),
+            (&[0.25, 0.5, 0.75, 1.0], &["0.25", "0.50", "0.75", "1.00"]),
+        ];
+        for (x, want) in cases {
+            assert_eq!(format_numbers(x), *want, "{x:?}");
+        }
     }
 }
 
@@ -471,7 +534,7 @@ mod locale_tests {
         let de = Locale::de_de();
         assert_eq!(
             format_numbers_locale(&[0.99, 0.992, 0.994], &de),
-            ["0,99", "0,992", "0,994"]
+            ["0,990", "0,992", "0,994"]
         );
         assert_eq!(
             format_numbers_locale(&[0.0, 1000.0, 2000.0, 3000.0], &de),
@@ -479,15 +542,15 @@ mod locale_tests {
         );
         assert_eq!(
             format_numbers_locale(&[-1500.5, 0.0, 1500.5], &de),
-            ["-1.500,5", "0", "1.500,5"]
+            ["-1.500,5", "0,0", "1.500,5"] // one shared precision, as R (#567)
         );
         assert_eq!(
             format_numbers_locale(&[1000.0, 1000.001, 1000.002], &de),
-            ["1.000", "1.000,001", "1.000,002"]
+            ["1.000,000", "1.000,001", "1.000,002"]
         );
         assert_eq!(
             format_numbers_locale(&[0.001, 0.01, 0.1], &Locale::fr_fr()),
-            ["0,001", "0,01", "0,1"]
+            ["0,001", "0,010", "0,100"]
         );
         let us = Locale::en_us();
         assert_eq!(
