@@ -143,7 +143,8 @@ impl Surface {
         while p < cells.len() {
             let (l, u, vl, vu) = cells[p];
             p += 1;
-            if u - l + 1 <= fc || vu - vl <= 0.0 || cells.len() + 2 > CELL_MAX {
+            // (an empty cell, l = u + 1, is a leaf)
+            if u + 1 - l <= fc || vu - vl <= 0.0 || cells.len() + 2 > CELL_MAX {
                 continue;
             }
             let mut m = (l + u) / 2;

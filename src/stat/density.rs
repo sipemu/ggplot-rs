@@ -50,10 +50,16 @@ impl Stat for StatDensity {
             None => return DataFrame::new(),
         };
         let all: Vec<f64> = x_col.iter().filter_map(|v| v.as_f64()).collect();
-        let lo = all.iter().cloned().fold(f64::INFINITY, f64::min);
-        let hi = all.iter().cloned().fold(f64::NEG_INFINITY, f64::max);
-        if lo.is_nan() || hi.is_nan() || lo >= hi {
+        let mut lo = all.iter().cloned().fold(f64::INFINITY, f64::min);
+        let mut hi = all.iter().cloned().fold(f64::NEG_INFINITY, f64::max);
+        if lo.is_nan() || hi.is_nan() || lo > hi {
             return DataFrame::new();
+        }
+        if lo == hi {
+            // No spread: R would stack every point on one x; show the
+            // kernel's bump instead (± 3 bandwidths).
+            let bw = super::bw_nrd0(&all);
+            (lo, hi) = (lo - 3.0 * bw, hi + 3.0 * bw);
         }
 
         // The aesthetic groups (colour / fill / group), in first-appearance
@@ -235,6 +241,7 @@ mod tests {
     }
 
     fn setup(values: &[f64]) -> (f64, f64, f64) {
+        // a grid wide enough to hold the whole mass (± 3 bandwidths)
         let bw = crate::stat::bw_nrd0(values);
         let lo = values.iter().cloned().fold(f64::INFINITY, f64::min) - 3.0 * bw;
         let hi = values.iter().cloned().fold(f64::NEG_INFINITY, f64::max) + 3.0 * bw;
@@ -275,8 +282,11 @@ mod tests {
             .iter()
             .map(|v| v.as_f64().unwrap())
             .collect();
-        let (bw, lo, step) = setup(&v);
-        let exact = exact_kde(&v, bw, lo, step, 512);
+        // compute_group's grid: the data's range (#563)
+        let bw = crate::stat::bw_nrd0(&v);
+        let lo = v.iter().cloned().fold(f64::INFINITY, f64::min);
+        let hi = v.iter().cloned().fold(f64::NEG_INFINITY, f64::max);
+        let exact = exact_kde(&v, bw, lo, (hi - lo) / 511.0, 512);
         let peak = exact.iter().cloned().fold(0.0, f64::max);
         for (a, b) in exact.iter().zip(&ys) {
             assert!((a - b).abs() / peak < 1e-4);
