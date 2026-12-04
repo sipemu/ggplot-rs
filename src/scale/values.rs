@@ -22,6 +22,8 @@ pub struct ScaleValueManual {
     name: String,
     configured: Vec<String>,
     levels: IndexSet<String>,
+    /// Keep levels in data order instead of R's sorted order.
+    data_order: bool,
     values: Vec<f64>,
 }
 
@@ -32,6 +34,7 @@ impl ScaleValueManual {
             aesthetic,
             name: String::new(),
             levels: configured.iter().cloned().collect(),
+            data_order: false,
             configured,
             values: values.iter().map(|(_, v)| *v).collect(),
         }
@@ -41,9 +44,13 @@ impl ScaleValueManual {
         if self.values.is_empty() {
             return None;
         }
+        // by name, as the other manual scales (#560)
+        let key = value.key_str();
         let idx = self
-            .levels
-            .get_index_of(value.key_str().as_ref())
+            .configured
+            .iter()
+            .position(|c| c == key.as_ref())
+            .or_else(|| self.levels.get_index_of(key.as_ref()))
             .unwrap_or(0);
         Some(self.values[idx % self.values.len()])
     }
@@ -54,16 +61,16 @@ impl Scale for ScaleValueManual {
         self.aesthetic.clone()
     }
 
+    fn keep_data_order(&mut self) {
+        self.data_order = true;
+    }
+
     fn train(&mut self, values: &[Value]) {
-        for v in values {
-            if v.is_na() {
-                continue;
-            }
-            let key = v.key_str();
-            if !self.levels.contains(key.as_ref()) {
-                self.levels.insert(key.into_owned());
-            }
-        }
+        super::level_order::train_levels(
+            &mut self.levels,
+            values.iter().filter(|v| !v.is_na()),
+            self.data_order,
+        );
     }
 
     fn map(&self, value: &Value) -> f64 {

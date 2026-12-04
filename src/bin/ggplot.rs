@@ -137,6 +137,11 @@ struct Args {
     yband: Vec<String>,
 
     // ─── scales / coords / theme ──────────────────────────────────
+    /// Order of categories (axes, legends, colours, facets): `sorted`
+    /// (default, as ggplot2) or `data` (as they first appear, e.g. a SQL
+    /// ORDER BY).
+    #[arg(long, value_name = "ORDER")]
+    level_order: Option<String>,
     /// log10-transform the x axis.
     #[arg(long)]
     log_x: bool,
@@ -431,6 +436,10 @@ fn apply_flags(spec: &mut PlotSpec, args: &Args) -> Result<(), String> {
     }
     if let Some(l) = &args.legend {
         spec.legend = Some(LegendSpec::Name(l.clone()));
+    }
+
+    if let Some(o) = &args.level_order {
+        spec.level_order = Some(o.clone());
     }
 
     // Shaded regions, after the spec's own.

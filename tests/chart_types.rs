@@ -153,11 +153,12 @@ fn radar_draws_closed_polygons_spokes_and_labels() {
     for a in ["speed", "power", "range", "cost", "comfort"] {
         assert!(svg.contains(&format!(">{a}</text>")));
     }
-    // The first spoke points straight up from the centre: "speed" sits above
-    // the centre, horizontally centred.
+    // The first spoke points straight up from the centre: the first level
+    // ("comfort", sorted as ggplot2's factor levels, #560) sits above the
+    // centre, horizontally centred.
     let p = nums(root_attr(&svg, "data-plot"));
     let (cx, cy) = (p[0] + p[2] / 2.0, p[1] + p[3] / 2.0);
-    let at = svg.find(">speed</text>").unwrap();
+    let at = svg.find(">comfort</text>").unwrap();
     let tag = &svg[svg[..at].rfind("<text").unwrap()..at];
     let get = |k: &str| -> f64 {
         let key = format!(" {k}=\"");

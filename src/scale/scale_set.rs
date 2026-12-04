@@ -16,19 +16,36 @@ use super::Scale;
 /// Registry of all scales for a plot. Handles auto-detection and training.
 pub struct ScaleSet {
     scales: Vec<Box<dyn Scale>>,
+    /// Discrete scales keep data order, not R's sorted order (#560).
+    data_order: bool,
 }
 
 impl ScaleSet {
     pub fn new() -> Self {
-        ScaleSet { scales: Vec::new() }
+        ScaleSet {
+            scales: Vec::new(),
+            data_order: false,
+        }
     }
 
     /// Add a user-specified scale.
-    pub fn add(&mut self, scale: Box<dyn Scale>) {
+    pub fn add(&mut self, mut scale: Box<dyn Scale>) {
         // Replace existing scale for same aesthetic
         let aes = scale.aesthetic();
         self.scales.retain(|s| s.aesthetic() != aes);
+        if self.data_order {
+            scale.keep_data_order();
+        }
         self.scales.push(scale);
+    }
+
+    /// Discrete scales — those here and those added later — keep levels in
+    /// data order instead of R's sorted order (#560).
+    pub fn set_data_order(&mut self) {
+        self.data_order = true;
+        for s in &mut self.scales {
+            s.keep_data_order();
+        }
     }
 
     /// Give every scale the plot-level default locale (scales with their own
@@ -170,6 +187,11 @@ impl ScaleSet {
                 }
             }
         }
+        if self.data_order {
+            if let Some(s) = self.scales.last_mut() {
+                s.keep_data_order();
+            }
+        }
     }
 
     /// Train all scales on data from one layer.
@@ -252,6 +274,7 @@ impl Clone for ScaleSet {
     fn clone(&self) -> Self {
         ScaleSet {
             scales: self.scales.iter().map(|s| s.clone_box()).collect(),
+            data_order: self.data_order,
         }
     }
 }

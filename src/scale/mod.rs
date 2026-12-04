@@ -10,6 +10,7 @@ pub mod gradient;
 pub mod gradient_n;
 pub mod grey;
 pub mod identity;
+pub(crate) mod level_order;
 pub mod linetype;
 pub mod linetype_manual;
 pub mod linewidth;
@@ -105,6 +106,10 @@ pub trait Scale: Send + Sync {
 
     /// Set the scale name.
     fn set_name(&mut self, name: &str);
+
+    /// Keep discrete levels in the order they appear in the data instead
+    /// of R's sorted order (#560). No-op for continuous scales.
+    fn keep_data_order(&mut self) {}
 
     /// Apply transformation to raw data (e.g., log10).
     fn transform(&self, value: &Value) -> Value {

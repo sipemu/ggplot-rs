@@ -22,6 +22,9 @@
 //! defaulting to the mapped column (ggplot2's default labels) — a
 //! documented CHANGELOG "Changed" entry, not a regression.
 //!
+//! `histogram` / `density` changed with ggplot2's bin anchoring and density
+//! range (#561, #563); legends with sorted levels (#560).
+//!
 //! Runs in every feature configuration (no polars/plotters/sf-only API), so
 //! it is part of every `cargo test` job, including `--no-default-features`
 //! and `--no-default-features --features sf`.
@@ -300,7 +303,7 @@ fn expected() -> Vec<(&'static str, u64)> {
         // the bar tooltips' bin edges are rounded to the bin width's
         // precision ("[223.4, 230.7)", not raw floats) — a documented
         // follow-up, not a regression
-        ("histogram", 0x2db8c7988369e39c),
+        ("histogram", 0x9a608791794279f2),
         ("boxplot", 0xda0e91aeb9572399),
         // 0.24.0 (sipemu/ggplot-rs#171 review finding 5): geom_area()'s
         // default position changed from PositionIdentity to
@@ -308,7 +311,7 @@ fn expected() -> Vec<(&'static str, u64)> {
         ("area", 0xa71c7d45209c710b),
         ("ribbon", 0xf6cb00e23edc4aa1),
         ("step", 0x05f1f88bfa8167ba),
-        ("density", 0x9735d0c6f8e9cad1),
+        ("density", 0x778c768f60c2e3b9),
         ("tile", 0x131b2e599f1f4a76),
         ("smooth", SMOOTH_HASH),
         ("polar", 0x4825145466f6c7fa), // #411 polar guides (rings / spokes / labels)

@@ -112,6 +112,8 @@ pub struct GGPlot {
     pub(crate) facet_axes: crate::facet::FacetAxes,
     pub(crate) annotations: Vec<Annotation>,
     pub(crate) bands: Vec<crate::annotate::Band>,
+    /// Discrete levels keep data order, not R's sorted order (#560).
+    pub(crate) levels_in_data_order: bool,
     pub(crate) guide_legend: crate::guide::config::GuideLegend,
     /// Warnings raised while specifying the plot (e.g. a clipped calendar
     /// span); prepended to the build warnings.
@@ -212,6 +214,7 @@ impl GGPlot {
             facet_axes: crate::facet::FacetAxes::default(),
             annotations: Vec::new(),
             bands: Vec::new(),
+            levels_in_data_order: false,
             guide_legend: crate::guide::config::GuideLegend::default(),
             warnings: Vec::new(),
             legend_bottom_share: None,
@@ -4011,6 +4014,16 @@ impl GGPlot {
     /// Add an annotation to the plot.
     pub fn annotate(mut self, annotation: Annotation) -> Self {
         self.annotations.push(annotation);
+        self
+    }
+
+    /// Keep every discrete scale's levels (axes, legends, colours, stacking)
+    /// and the facet panels in the order the values first appear in the
+    /// data — R's `forcats::fct_inorder()` for every column — instead of
+    /// ggplot2's sorted factor levels (#560). For one scale, give it limits
+    /// / levels instead.
+    pub fn levels_in_data_order(mut self) -> Self {
+        self.levels_in_data_order = true;
         self
     }
 

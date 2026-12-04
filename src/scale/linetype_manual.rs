@@ -10,16 +10,23 @@ use super::Scale;
 pub struct ScaleLinetypeManual {
     name: String,
     levels: IndexSet<String>,
+    /// Keep levels in data order instead of R's sorted order.
+    data_order: bool,
+    /// The levels named in `new`, in their order: level i takes value i.
+    configured: Vec<String>,
     linetypes: Vec<Linetype>,
 }
 
 impl ScaleLinetypeManual {
     pub fn new(values: Vec<(&str, Linetype)>) -> Self {
         let levels: IndexSet<String> = values.iter().map(|(k, _)| k.to_string()).collect();
+        let configured: Vec<String> = levels.iter().cloned().collect();
         let linetypes: Vec<Linetype> = values.into_iter().map(|(_, lt)| lt).collect();
         ScaleLinetypeManual {
             name: String::new(),
             levels,
+            data_order: false,
+            configured,
             linetypes,
         }
     }
@@ -30,13 +37,12 @@ impl Scale for ScaleLinetypeManual {
         Aesthetic::Linetype
     }
 
+    fn keep_data_order(&mut self) {
+        self.data_order = true;
+    }
+
     fn train(&mut self, values: &[Value]) {
-        for v in values {
-            let key = v.key_str();
-            if !self.levels.contains(key.as_ref()) {
-                self.levels.insert(key.into_owned());
-            }
-        }
+        super::level_order::train_levels(&mut self.levels, values, self.data_order);
     }
 
     fn map(&self, value: &Value) -> f64 {
@@ -73,7 +79,14 @@ impl Scale for ScaleLinetypeManual {
             return None;
         }
         let key = value.key_str();
-        let idx = self.levels.get_index_of(key.as_ref()).unwrap_or(0);
+        // by name (a level's own value, whatever the level order, #560);
+        // a level not named takes the next value by position
+        let idx = self
+            .configured
+            .iter()
+            .position(|c| c == key.as_ref())
+            .or_else(|| self.levels.get_index_of(key.as_ref()))
+            .unwrap_or(0);
         Some(self.linetypes[idx % self.linetypes.len()].clone())
     }
 

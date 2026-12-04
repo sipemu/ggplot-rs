@@ -109,7 +109,8 @@ fn discrete_axis_emits_levels_instead_of_domain() {
     assert_eq!(root_attr(&svg, "data-xdomain"), None);
     assert_eq!(
         root_attr(&svg, "data-xlevels"),
-        Some(r#"[&quot;b\&quot;q&quot;,&quot;a&quot;]"#)
+        // sorted levels (#560); the quote is escaped
+        Some(r#"[&quot;a&quot;,&quot;b\&quot;q&quot;]"#)
     );
     assert!(root_attr(&svg, "data-ydomain").is_some());
 }

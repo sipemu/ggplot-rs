@@ -111,6 +111,8 @@ rows), `connect` (steps), `summary_hex` (summary of a `z` column per hexagon),
 - Labels: `--title --subtitle --xlab --ylab --caption`. Axis and legend titles
   default to the mapped column (or the stat's `count` / `density`) — pass
   `--xlab`/`--ylab` for readable names, `--xlab ""` to drop one.
+- Category order: sorted like ggplot2 by default; `--level-order data` keeps the
+  order values first appear (e.g. a SQL `ORDER BY`, weekdays, months).
 - Shaded regions behind the data (phases, regimes, target ranges), repeatable:
   `--xband FROM,TO[,FILL[,LABEL]]` spans the full panel height, `--yband` the full
   width, e.g. `--xband 2024-03-01,2024-06-30,#f4a261,"Q2 campaign" --yband 90,110`.

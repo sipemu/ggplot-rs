@@ -5,6 +5,31 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+- `GGPlot::levels_in_data_order()` (spec `"level_order": "data"`, CLI
+  `--level-order data`): categories keep the order they first appear in,
+  as R's `forcats::fct_inorder()` (#560).
+
+### Changed
+- Discrete levels sort as ggplot2's factor levels — text alphabetically
+  (as R's `sort()`), numbers by value, `NA` last — instead of first
+  appearance: axes, legends, palette colours, stacking and facet panels
+  now match R (#560). A scale's limits / levels still set an order; chart
+  types whose order is the content (Pareto, waterfall, funnel, parliament,
+  waffle, bullet, timeline, Gantt, hierarchies, flows, finance) keep data
+  order.
+
+### Fixed
+- `stat_bin` with a bin count anchors the bins on the data minimum
+  (`boundary = min − width/2`, ggplot2 4.0) instead of on 0; the counts
+  differed whenever the minimum wasn't a multiple of the width (#561).
+- `geom_smooth(method = "loess")`: R's interpolated surface (k-d tree
+  vertices + cubic Hermite) and a pointwise interval `s‖l(x)‖` with the
+  t quantile on the look-up degrees of freedom — the band was a constant
+  width. Fit within 1e-6 and band within 0.5 % of R (#562).
+- `stat_density`: every group's density spans the panel's x range, as
+  ggplot2, instead of its own range ± 3 bandwidths (#563).
+
 ## [0.72.0] — 2026-12-04
 
 ### Added
