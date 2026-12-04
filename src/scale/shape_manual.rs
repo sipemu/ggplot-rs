@@ -12,17 +12,21 @@ pub struct ScaleShapeManual {
     levels: IndexSet<String>,
     /// Keep levels in data order instead of R's sorted order.
     data_order: bool,
+    /// The levels named in `new`, in their order: level i takes value i.
+    configured: Vec<String>,
     shapes: Vec<PointShape>,
 }
 
 impl ScaleShapeManual {
     pub fn new(values: Vec<(&str, PointShape)>) -> Self {
         let levels: IndexSet<String> = values.iter().map(|(k, _)| k.to_string()).collect();
+        let configured: Vec<String> = levels.iter().cloned().collect();
         let shapes: Vec<PointShape> = values.iter().map(|(_, s)| *s).collect();
         ScaleShapeManual {
             name: String::new(),
             levels,
             data_order: false,
+            configured,
             shapes,
         }
     }
@@ -75,7 +79,14 @@ impl Scale for ScaleShapeManual {
             return None;
         }
         let key = value.key_str();
-        let idx = self.levels.get_index_of(key.as_ref()).unwrap_or(0);
+        // by name (a level's own value, whatever the level order, #560);
+        // a level not named takes the next value by position
+        let idx = self
+            .configured
+            .iter()
+            .position(|c| c == key.as_ref())
+            .or_else(|| self.levels.get_index_of(key.as_ref()))
+            .unwrap_or(0);
         Some(self.shapes[idx % self.shapes.len()])
     }
 

@@ -53,14 +53,14 @@ pub(crate) fn train_levels<'a>(
     values: impl IntoIterator<Item = &'a crate::data::Value>,
     data_order: bool,
 ) {
-    let before = levels.len();
     for v in values {
         let key = v.key_str();
         if !levels.contains(key.as_ref()) {
             levels.insert(key.into_owned());
         }
     }
-    if levels.len() != before && !data_order {
+    // (also levels configured out of order, e.g. a manual scale's values)
+    if !data_order {
         let numeric = all_numeric(levels.iter().map(String::as_str));
         levels.sort_by(|a, b| cmp_levels(a, b, numeric));
     }

@@ -44,9 +44,13 @@ impl ScaleValueManual {
         if self.values.is_empty() {
             return None;
         }
+        // by name, as the other manual scales (#560)
+        let key = value.key_str();
         let idx = self
-            .levels
-            .get_index_of(value.key_str().as_ref())
+            .configured
+            .iter()
+            .position(|c| c == key.as_ref())
+            .or_else(|| self.levels.get_index_of(key.as_ref()))
             .unwrap_or(0);
         Some(self.values[idx % self.values.len()])
     }
