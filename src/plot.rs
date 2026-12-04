@@ -111,6 +111,7 @@ pub struct GGPlot {
     /// Which facet panels get axes (#412).
     pub(crate) facet_axes: crate::facet::FacetAxes,
     pub(crate) annotations: Vec<Annotation>,
+    pub(crate) bands: Vec<crate::annotate::Band>,
     pub(crate) guide_legend: crate::guide::config::GuideLegend,
     /// Warnings raised while specifying the plot (e.g. a clipped calendar
     /// span); prepended to the build warnings.
@@ -210,6 +211,7 @@ impl GGPlot {
             facet: Facet::default(),
             facet_axes: crate::facet::FacetAxes::default(),
             annotations: Vec::new(),
+            bands: Vec::new(),
             guide_legend: crate::guide::config::GuideLegend::default(),
             warnings: Vec::new(),
             legend_bottom_share: None,
@@ -4012,6 +4014,22 @@ impl GGPlot {
         self
     }
 
+    /// Shade a region of the panel behind the data (see [`Band`](crate::annotate::Band)).
+    pub fn band(mut self, band: crate::annotate::Band) -> Self {
+        self.bands.push(band);
+        self
+    }
+
+    /// Shade the x range `from..to` over the panel's full height.
+    pub fn band_x(self, from: f64, to: f64) -> Self {
+        self.band(crate::annotate::Band::x(from, to))
+    }
+
+    /// Shade the y range `from..to` over the panel's full width.
+    pub fn band_y(self, from: f64, to: f64) -> Self {
+        self.band(crate::annotate::Band::y(from, to))
+    }
+
     /// Add a text annotation at data coordinates.
     pub fn annotate_text(self, label: &str, x: f64, y: f64) -> Self {
         self.annotate(Annotation::text(label, x, y))
@@ -4502,8 +4520,19 @@ impl GGPlot {
         let x_label = plot.labels.x.clone();
         let y_label = plot.labels.y.clone();
         let guide_titles = plot.guide_legend.titles.clone();
+        let default_titles = plot.default_scale_titles();
 
         let mut built = PlotBuilder::build(plot)?;
+
+        // As ggplot2: an unnamed scale is titled by what it maps — the
+        // column, else the stat's computed variable (`count`, `density`).
+        for scales in std::iter::once(&mut built.scales).chain(built.panel_scales.iter_mut()) {
+            for (aes, title) in &default_titles {
+                if let Some(s) = scales.get_mut(aes).filter(|s| s.name().is_empty()) {
+                    s.set_name(title);
+                }
+            }
+        }
 
         // #409: per-aesthetic legend titles name their scales.
         for (aes, title) in &guide_titles {
@@ -5519,8 +5548,27 @@ impl GGPlot {
                     .iter()
                     .map(|g| (g.title_offset(&built.theme) + g.height - key_h).max(0.0))
                     .fold(0.0_f64, f64::max);
-                extras.continuous_horizontal_legend_extra_height =
-                    extras.continuous_horizontal_legend_extra_height.max(custom);
+                // A discrete legend's title sits above its row of keys.
+                let titled = legend_aes.iter().any(|aes| {
+                    built.scales.get(aes).is_some_and(|s| {
+                        s.is_discrete()
+                            && !built
+                                .guide_legend
+                                .title
+                                .as_deref()
+                                .unwrap_or_else(|| s.name())
+                                .is_empty()
+                    })
+                });
+                let title = if titled {
+                    built.theme.legend_title.size + 4.0
+                } else {
+                    0.0
+                };
+                extras.continuous_horizontal_legend_extra_height = extras
+                    .continuous_horizontal_legend_extra_height
+                    .max(custom)
+                    .max(title);
             }
         }
 
@@ -5615,6 +5663,53 @@ impl GGPlot {
     /// `PlotBuilder::compute_suppressed_aes`'s later, more precise
     /// (post-build, cross-layer) suppression check — this one only needs to
     /// decide *whether to reserve space at all*, not exactly how much.
+    fn default_scale_titles(&self) -> Vec<(crate::aes::Aesthetic, String)> {
+        use crate::aes::Aesthetic as A;
+        let mut titles: Vec<(A, String)> = Vec::new();
+        let mut add = |aes: A, title: &str| {
+            if !title.is_empty() && !titles.iter().any(|(a, _)| *a == aes) {
+                titles.push((aes, title.to_string()));
+            }
+        };
+        let layer_maps = self.layers.iter().flat_map(|l| &l.mapping.mappings);
+        let maps: Vec<_> = self.mapping.mappings.iter().chain(layer_maps).collect();
+        for m in &maps {
+            add(m.aesthetic.clone(), &m.column);
+        }
+        // A position scale without its own mapping takes the first of its
+        // family's (ggplot2: `ymin` titles y for a range geom).
+        for (scale, family) in [
+            (A::X, &[A::Xmin, A::Xmax, A::Xend][..]),
+            (
+                A::Y,
+                &[A::Ymin, A::Ymax, A::Yend, A::Lower, A::Middle, A::Upper][..],
+            ),
+        ] {
+            if let Some(m) = family
+                .iter()
+                .find_map(|a| maps.iter().find(|m| m.aesthetic == *a))
+            {
+                add(scale, &m.column);
+            }
+        }
+        // The stat's computed variable, where the user maps nothing.
+        for layer in &self.layers {
+            match layer.stat.name() {
+                "bin" | "count" => add(A::Y, "count"),
+                "density" => add(A::Y, "density"),
+                "ecdf" => add(A::Y, "ecdf"),
+                "bin2d" | "binhex" => add(A::Fill, "count"),
+                "sum" => add(A::Size, "n"),
+                "qq" => {
+                    add(A::X, "theoretical");
+                    add(A::Y, "sample");
+                }
+                _ => {}
+            }
+        }
+        titles
+    }
+
     fn has_legend_mapping(&self) -> bool {
         // #241: delegates to `guide::legend::is_legend_aesthetic` (the
         // same list `draw_legend_planned` itself draws from) rather than

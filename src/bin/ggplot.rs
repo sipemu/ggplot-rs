@@ -16,8 +16,8 @@
 use clap::Parser;
 use ggplot_rs::size::{Length, PhysicalSize};
 use ggplot_rs::spec::{
-    self, CoordSpec, FacetSpec, LayerParams, LayerSpec, LegendSpec, PlotSpec, PositionScaleSpec,
-    PositionSpec, ThemeSpec,
+    self, BandSpec, CoordSpec, FacetSpec, LayerParams, LayerSpec, LegendSpec, PlotSpec,
+    PositionScaleSpec, PositionSpec, ThemeSpec,
 };
 
 mod load;
@@ -125,6 +125,17 @@ struct Args {
     #[arg(long)]
     caption: Option<String>,
 
+    // ─── shaded regions ───────────────────────────────────────────
+    /// Shade an x range behind the data, over the full panel height
+    /// (repeatable): `FROM,TO[,FILL[,LABEL]]`, e.g. `--xband 5,12`,
+    /// `--xband 2024-03-01,2024-06-30,#f4a261,"Q2 campaign"`.
+    #[arg(long, value_name = "FROM,TO[,FILL[,LABEL]]")]
+    xband: Vec<String>,
+    /// Shade a y range behind the data, over the full panel width
+    /// (repeatable), as --xband: e.g. a target range `--yband 90,110,#2a9d8f`.
+    #[arg(long, value_name = "FROM,TO[,FILL[,LABEL]]")]
+    yband: Vec<String>,
+
     // ─── scales / coords / theme ──────────────────────────────────
     /// log10-transform the x axis.
     #[arg(long)]
@@ -162,16 +173,18 @@ struct Args {
     /// Write SVG to stdout instead of a file.
     #[arg(long)]
     stdout: bool,
-    /// Width: pixels (`800`, the default, or the spec's) or a physical
-    /// length (`16cm`, `6.3in`, `160mm`, `450pt`) — then the chart is laid
-    /// out in points, the theme's text at its printed size (#527).
+    /// Width: a physical length (`7in`, the default, or the spec's; `16cm`,
+    /// `160mm`, `450pt`) — the chart is laid out in points, the theme's text
+    /// at its printed size (#527) — or pixels (`800`), taken at 96 dpi (or
+    /// --dpi) so the text keeps its on-screen size.
     #[arg(long)]
     width: Option<String>,
-    /// Height, as --width (both pixels or both physical).
+    /// Height, as --width (both pixels or both physical; `5in` by default,
+    /// or 5/7 of a given --width).
     #[arg(long)]
     height: Option<String>,
     /// Dots per inch for a PNG at a physical size (default 300, or the
-    /// spec's); SVG and PDF carry the size itself.
+    /// spec's; 96 for a pixel size); SVG and PDF carry the size itself.
     #[arg(long)]
     dpi: Option<f64>,
     /// Text and lines this many times their theme size on the same page
@@ -225,19 +238,38 @@ fn run() -> Result<(), String> {
         Some(c) => spec::build_plot_with_data(&spec, c)?,
         None => spec::build_plot(&spec)?,
     };
-    // the flags win over the spec's size, the spec's over 800 × 600 px
+    // The flags win over the spec's size, the spec's over a 7 × 5 in page:
+    // text is laid out at its printed size, so it reads at any resolution.
     let from_spec = spec.physical_size()?;
-    let length = |flag: &Option<String>, set: bool, spec: Length, default: f64| match flag {
-        Some(v) => v.parse::<Length>(),
-        None if set => Ok(spec),
-        None => Ok(Length::px(default)),
+    let length = |flag: &Option<String>, set: bool, spec: Length| match flag {
+        Some(v) => v.parse::<Length>().map(Some),
+        None if set => Ok(Some(spec)),
+        None => Ok(None),
     };
-    let size = PhysicalSize::new(
-        length(&args.width, spec.width.is_some(), from_spec.width, 800.0)?,
-        length(&args.height, spec.height.is_some(), from_spec.height, 600.0)?,
-    )
-    .with_dpi(args.dpi.unwrap_or(from_spec.dpi))
-    .with_scale(args.scale.unwrap_or(from_spec.scale));
+    let w = length(&args.width, spec.width.is_some(), from_spec.width)?;
+    let h = length(&args.height, spec.height.is_some(), from_spec.height)?;
+    let (w, h) = match (w, h) {
+        (Some(w), Some(h)) => (w, h),
+        (None, None) => (Length::inches(7.0), Length::inches(5.0)),
+        // one side given: the other in its unit, at the default 7:5
+        (Some(w), None) => (w, Length::new(w.value * 5.0 / 7.0, w.unit)),
+        (None, Some(h)) => (Length::new(h.value * 7.0 / 5.0, h.unit), h),
+    };
+    // A pixel size is that many pixels at 96 dpi (or --dpi), as a browser
+    // reads it: the image has the pixels asked for (±1 from rounding to
+    // whole points), the text its on-screen size.
+    let dpi = match args.dpi {
+        Some(d) => d,
+        None if !w.is_physical() => 96.0,
+        None => from_spec.dpi,
+    };
+    let inches = |l: Length| match l.is_physical() {
+        true => l,
+        false => Length::inches(l.value / dpi),
+    };
+    let size = PhysicalSize::new(inches(w), inches(h))
+        .with_dpi(dpi)
+        .with_scale(args.scale.unwrap_or(from_spec.scale));
     let (width, height) = size.canvas()?;
 
     // 4. Render.
@@ -282,6 +314,24 @@ fn param_value(v: &str) -> serde_json::Value {
         );
     }
     J::String(v.to_string())
+}
+
+/// A `--xband` / `--yband` value `FROM,TO[,FILL[,LABEL]]` → a band spec.
+fn band_flag(flag: &str, v: &str, is_x: bool) -> Result<BandSpec, String> {
+    let parts: Vec<&str> = v.splitn(4, ',').map(str::trim).collect();
+    let [from, to, ref rest @ ..] = parts[..] else {
+        return Err(format!("{flag} expects FROM,TO[,FILL[,LABEL]], got '{v}'"));
+    };
+    let ends = Some([from.into(), to.into()]);
+    let some = |s: Option<&&str>| s.filter(|s| !s.is_empty()).map(|s| s.to_string());
+    let (x, y) = if is_x { (ends, None) } else { (None, ends) };
+    Ok(BandSpec {
+        x,
+        y,
+        fill: some(rest.first()),
+        label: some(rest.get(1)),
+        ..Default::default()
+    })
 }
 
 /// Fold the command-line flags into `spec` (flags win over the spec file).
@@ -381,6 +431,16 @@ fn apply_flags(spec: &mut PlotSpec, args: &Args) -> Result<(), String> {
     }
     if let Some(l) = &args.legend {
         spec.legend = Some(LegendSpec::Name(l.clone()));
+    }
+
+    // Shaded regions, after the spec's own.
+    for (flag, vals, is_x) in [
+        ("--xband", &args.xband, true),
+        ("--yband", &args.yband, false),
+    ] {
+        for v in vals {
+            spec.bands.push(band_flag(flag, v, is_x)?);
+        }
     }
 
     // Labels.

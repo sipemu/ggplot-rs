@@ -81,6 +81,8 @@ fn horizontal_custom_guide_reserves_its_height() {
         GGPlot::new(data())
             .aes(Aes::new().x("x").y("y").color("g"))
             .geom_point()
+            // untitled: compare the custom guide against a bare key row
+            .guide_title(Aesthetic::Color, "")
             .legend_position(LegendPosition::Bottom)
     };
     let plain = base().render_svg_native_with_size(500, 300).unwrap();

@@ -189,6 +189,16 @@ impl PlotRenderer {
             }
         }
 
+        // 4d. Shaded bands, over the background and grid, under the data.
+        Self::draw_bands(
+            &built.bands,
+            &built.scales,
+            built.coord.as_ref(),
+            &plot_area,
+            theme,
+            backend,
+        )?;
+
         // 5. Draw each layer's geometry
         // A layer whose data is empty (no input rows, or a stat that produced
         // nothing) simply draws nothing. #411: layers reaching past the
@@ -1178,6 +1188,15 @@ impl PlotRenderer {
                 }
             }
 
+            Self::draw_bands(
+                &built.bands,
+                panel_scale_set,
+                built.coord.as_ref(),
+                &panel_rect,
+                theme,
+                backend,
+            )?;
+
             // Draw layers for this panel — under a fixed-aspect wrap (maps)
             // in their own clipped group, so one panel's features never
             // spill into the next.
@@ -1418,6 +1437,76 @@ impl PlotRenderer {
         };
         Self::draw_tag(&built.labels, theme, tag_area, backend)?;
 
+        Ok(())
+    }
+
+    /// [`Band`](crate::annotate::Band)s: each spans its axis' `from..to`
+    /// (clamped to the panel) and the full panel on the other axis.
+    fn draw_bands(
+        bands: &[crate::annotate::Band],
+        scales: &crate::scale::ScaleSet,
+        coord: &dyn crate::coord::Coord,
+        panel: &crate::render::Rect,
+        theme: &crate::theme::Theme,
+        backend: &mut dyn DrawBackend,
+    ) -> Result<(), RenderError> {
+        use crate::annotate::BandAxis;
+        use crate::data::Value;
+        if bands.is_empty() || coord.is_polar() {
+            return Ok(());
+        }
+        for band in bands {
+            let aes = match band.axis {
+                BandAxis::X => Aesthetic::X,
+                BandAxis::Y => Aesthetic::Y,
+            };
+            let Some(scale) = scales.get(&aes) else {
+                continue;
+            };
+            let n = |v: f64| scale.map(&Value::Float(v));
+            let (lo, hi) = (n(band.from), n(band.to));
+            let (lo, hi) = (lo.min(hi).max(0.0), lo.max(hi).min(1.0));
+            if lo.is_nan() || hi.is_nan() || lo >= hi {
+                continue;
+            }
+            let ((x0, y0), (x1, y1)) = match band.axis {
+                BandAxis::X => ((lo, 0.0), (hi, 1.0)),
+                BandAxis::Y => ((0.0, lo), (1.0, hi)),
+            };
+            let a = coord.transform((x0, y0), panel);
+            let b = coord.transform((x1, y1), panel);
+            let tl = (a.0.min(b.0), a.1.min(b.1));
+            let br = (a.0.max(b.0), a.1.max(b.1));
+            backend.draw_rect(
+                tl,
+                br,
+                &RectStyle {
+                    fill: Some(band.fill),
+                    stroke: None,
+                    stroke_width: 0.0,
+                    alpha: band.alpha,
+                    clip: true,
+                    corner_radius: 0.0,
+                },
+            )?;
+            if let Some(label) = &band.label {
+                let size = theme.axis_text_x.size;
+                backend.draw_text(
+                    label,
+                    (tl.0 + size * 0.4, tl.1 + size * 1.2),
+                    &TextStyle {
+                        color: theme.axis_text_x.color,
+                        size,
+                        anchor: TextAnchor::Start,
+                        angle: 0.0,
+                        family: crate::geom::resolve_font_family("", theme),
+                        face: crate::render::backend::FontFace::Plain,
+                        bg_colour: None,
+                        bg_r: 0.0,
+                    },
+                )?;
+            }
+        }
         Ok(())
     }
 

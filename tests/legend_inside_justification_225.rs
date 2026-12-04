@@ -132,6 +132,8 @@ fn discrete_inside_plot(fx: f64, fy: f64) -> GGPlot {
     GGPlot::new(ten_level_discrete_data())
         .aes(Aes::new().x("x").y("y").color("g"))
         .geom_point()
+        // untitled: the checks place the legend by its keys
+        .guide_title(Aesthetic::Color, "")
         .legend_position(LegendPosition::Inside(fx, fy))
 }
 
@@ -143,6 +145,7 @@ fn continuous_inside_plot(fx: f64, fy: f64) -> GGPlot {
             ggplot_rs::scale::color::RGBAColor::new(0, 0, 255),
             ggplot_rs::scale::color::RGBAColor::new(255, 0, 0),
         )
+        .guide_title(Aesthetic::Color, "")
         .legend_position(LegendPosition::Inside(fx, fy))
 }
 

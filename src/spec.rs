@@ -88,6 +88,85 @@ pub struct PlotSpec {
     /// Tag axes, grid, legend, strips and titles with semantic CSS classes
     /// (`gg-axis-text`, `gg-legend-key`, …; #465).
     pub svg_classes: Option<bool>,
+    /// Shaded regions under the data: `[{ "x": [lo, hi] }]` or `"y"`, plus
+    /// `fill` (`"#rrggbb"`), `alpha`, `label`. Dates as `"YYYY-MM-DD"`.
+    #[serde(default)]
+    pub bands: Vec<BandSpec>,
+}
+
+/// A shaded region ([`crate::annotate::Band`]).
+#[derive(Deserialize, Default, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct BandSpec {
+    pub x: Option<[J; 2]>,
+    pub y: Option<[J; 2]>,
+    pub fill: Option<String>,
+    pub alpha: Option<f64>,
+    pub label: Option<String>,
+}
+
+impl BandSpec {
+    fn to_band(&self) -> Result<crate::annotate::Band, String> {
+        use crate::annotate::Band;
+        let ends = |[a, b]: &[J; 2]| Ok::<_, String>((band_pos(a)?, band_pos(b)?));
+        let mut band = match (&self.x, &self.y) {
+            (Some(x), None) => {
+                let (a, b) = ends(x)?;
+                Band::x(a, b)
+            }
+            (None, Some(y)) => {
+                let (a, b) = ends(y)?;
+                Band::y(a, b)
+            }
+            _ => return Err("bands: each band takes exactly one of `x` or `y`".into()),
+        };
+        if let Some(f) = &self.fill {
+            let c = parse_hex(f)?;
+            band = band.fill((c.r, c.g, c.b));
+        }
+        if let Some(a) = self.alpha {
+            band = band.alpha(a);
+        }
+        if let Some(l) = &self.label {
+            band = band.label(l);
+        }
+        Ok(band)
+    }
+}
+
+/// A band end: a number, or a date `"YYYY-MM-DD"` (optionally
+/// `"…THH:MM[:SS]"` or `"… HH:MM[:SS]"`) as seconds since 1970-01-01 — the
+/// unit of a date axis.
+fn band_pos(v: &J) -> Result<f64, String> {
+    let bad = || format!("bands: '{v}' is not a number or a YYYY-MM-DD date");
+    match v {
+        J::Number(n) => n.as_f64().ok_or_else(bad),
+        J::String(s) => {
+            let s = s.trim();
+            if let Ok(f) = s.parse::<f64>() {
+                return Ok(f);
+            }
+            let date: Vec<i64> = s
+                .get(..10)
+                .ok_or_else(bad)?
+                .split('-')
+                .map(|p| p.parse().map_err(|_| bad()))
+                .collect::<Result<_, _>>()?;
+            let [y, m @ 1..=12, d @ 1..=31] = date[..] else {
+                return Err(bad());
+            };
+            let days = crate::stat::calendar::days_from_civil(y, m as u32, d as u32);
+            let mut secs = 0;
+            if let Some(t) = s.get(11..).filter(|t| !t.is_empty()) {
+                for (i, part) in t.split(':').take(3).enumerate() {
+                    let n: i64 = part.parse().map_err(|_| bad())?;
+                    secs += n * [3600, 60, 1][i];
+                }
+            }
+            Ok((days * 86_400 + secs) as f64)
+        }
+        _ => Err(bad()),
+    }
 }
 
 #[derive(Deserialize, Default)]
@@ -1011,6 +1090,9 @@ pub fn build_plot_with_data(
                 }
             }
         };
+    }
+    for b in &spec.bands {
+        plot = plot.band(b.to_band()?);
     }
     if spec.svg_classes == Some(true) {
         plot = plot.svg_semantic_classes(true);
@@ -2171,6 +2253,56 @@ mod tests {
 
     const DATA: &str =
         r#""data": {"x": [1, 2, 3, 4], "y": [2, 4, 3, 5], "g": ["a", "a", "b", "b"]}"#;
+
+    #[test]
+    fn axis_and_legend_titles_default_to_the_mapped_columns() {
+        let svg = render(&format!(
+            r#"{{ {DATA}, "aes": {{"x": "x", "y": "y", "color": "g"}}, "layers": [{{"geom": "point"}}],
+                 "labels": {{"y": "Height"}} }}"#
+        ))
+        .unwrap();
+        assert!(svg.contains(">x</text>"), "x title");
+        assert!(svg.contains(">g</text>"), "legend title");
+        // a set label wins over the column name
+        assert!(svg.contains(">Height</text>") && !svg.contains(">y</text>"));
+        let hist = render(
+            r#"{ "data": {"v": [1, 2, 2, 3]}, "aes": {"x": "v"}, "layers": [{"geom": "histogram"}] }"#,
+        )
+        .unwrap();
+        assert!(hist.contains(">count</text>"), "a stat's computed y");
+    }
+
+    #[test]
+    fn bands_shade_the_panel_under_the_data() {
+        let svg = render(&format!(
+            r##"{{ {DATA}, "aes": {{"x": "x", "y": "y"}}, "layers": [{{"geom": "point"}}],
+                 "bands": [{{"x": [1.5, 2.5], "fill": "#f4a261", "alpha": 0.3, "label": "phase"}},
+                           {{"y": [3, 4]}}] }}"##
+        ))
+        .unwrap();
+        let band = svg.find("#F4A261").expect("band fill");
+        assert!(band < svg.find("<circle").unwrap(), "drawn before the data");
+        assert!(svg.contains(">phase</text>"));
+        for bad in [
+            r#"{"x": [1, 2], "y": [1, 2]}"#,
+            r#"{}"#,
+            r#"{"x": [1, "soon"]}"#,
+        ] {
+            let e = render(&format!(
+                r#"{{ {DATA}, "aes": {{"x": "x", "y": "y"}}, "layers": [{{"geom": "point"}}], "bands": [{bad}] }}"#
+            ))
+            .unwrap_err();
+            assert!(e.contains("bands"), "{bad}: {e}");
+        }
+    }
+
+    #[test]
+    fn band_dates_are_seconds_since_1970() {
+        assert_eq!(band_pos(&J::from("1970-01-02")), Ok(86_400.0));
+        assert_eq!(band_pos(&J::from("1970-01-01T01:30")), Ok(5_400.0));
+        assert_eq!(band_pos(&J::from("2.5")), Ok(2.5));
+        assert!(band_pos(&J::from("2024-13-01")).is_err());
+    }
 
     #[test]
     fn minimal_point_plot_renders_svg() {

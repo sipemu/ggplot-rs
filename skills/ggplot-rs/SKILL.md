@@ -17,7 +17,7 @@ the crate's test suite, so it matches the published API.
 
 ```toml
 [dependencies]
-ggplot-rs = "0.71"            # defaults: polars input + plotters PNG/SVG files
+ggplot-rs = "0.72"            # defaults: polars input + plotters PNG/SVG files
 # Lean, no polars/plotters (self-contained SVG only, also builds for wasm32):
 # ggplot-rs = { version = "0.60", default-features = false, features = ["sf"] }
 ```
@@ -137,8 +137,11 @@ With polars (default feature): `GGPlot::new(df!{ "x" => [1.0, 2.0], "y" => [3.0,
 - **Legend keys:** each layer draws its own glyph (points, lines, boxes …)
   and layers on one mapping share a key; `.key_glyph(KeyGlyph::Timeseries)`
   and `.show_legend_for(Aesthetic::Fill, false)` modify the last layer.
-- **Labels:** `title subtitle caption tag xlab ylab`. Axis titles are **not**
-  taken from column names automatically — set `xlab`/`ylab` when you want them.
+- **Labels:** `title subtitle caption tag xlab ylab`. Axis and legend titles
+  default to the mapped column (or the stat's `count` / `density`), as in
+  ggplot2 — set `xlab`/`ylab` for readable names, `xlab("")` to drop one.
+- **Shaded regions:** `.band_x(from, to)` / `.band_y(from, to)` shade the panel
+  behind the data in every facet; `.band(Band::x(a, b).fill((244, 162, 97)).alpha(0.3).label("Q2"))`.
 - **Theme:** `.theme_minimal()` / `.theme_bw()` / `.theme_classic()` / `.theme_test()` … or
   `.theme(theme_minimal().with_primary((26, 153, 136)))`; tweak one property with
   `.theme_with(|t| t.axis_text_x.size = 14.0)` (ggplot2's `+ theme()`), whole elements via

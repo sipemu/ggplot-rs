@@ -18,6 +18,10 @@
 //! it always has for any other geom whose data happens to arrive with a
 //! pre-existing `ymin` column.
 //!
+//! Every hash here changed once more when axis and legend titles started
+//! defaulting to the mapped column (ggplot2's default labels) — a
+//! documented CHANGELOG "Changed" entry, not a regression.
+//!
 //! Runs in every feature configuration (no polars/plotters/sf-only API), so
 //! it is part of every `cargo test` job, including `--no-default-features`
 //! and `--no-default-features --features sf`.
@@ -275,7 +279,7 @@ fn big_legend_data() -> Cols {
 /// `0xf2498f530195746b`), which is why this used to differ by feature; the
 /// self-contained `qt` now matches the `regression` (statrs) value, so every
 /// build renders the R-faithful ribbon. Documented in CHANGELOG (#414).
-const SMOOTH_HASH: u64 = 0x3f3fa8247902368d;
+const SMOOTH_HASH: u64 = 0x4ae0fe1e095246b3;
 
 /// `(name, expected FNV-1a hash)`. Recorded at v0.21.0 (f5fc31e).
 /// Entries marked `#410 key glyph` changed when legend keys started drawing
@@ -286,36 +290,36 @@ const SMOOTH_HASH: u64 = 0x3f3fa8247902368d;
 /// in the commit that causes it, and add a CHANGELOG "Changed" line.
 fn expected() -> Vec<(&'static str, u64)> {
     vec![
-        ("point", 0xc261d09053f2041e), // #410 key glyph
-        ("line", 0x5eb4712a5a898d16),  // #410 key glyph
+        ("point", 0x58b498f402d11b1e), // #410 key glyph
+        ("line", 0x4fa751608425151e),  // #410 key glyph
         // #411: xend / yend train the position scales (ggplot2), so the
         // segments no longer run off the panel.
-        ("segment", 0x870737d9e729855a),
-        ("bar", 0x14377a5e4f3d4e62),
-        ("col", 0x49e97c146eb3412b), // #408 hue_pal default palette
+        ("segment", 0xb67cc5236f0fa7be),
+        ("bar", 0xf536008f0ea9d0d6),
+        ("col", 0x46727c52ffbcd955), // #408 hue_pal default palette
         // the bar tooltips' bin edges are rounded to the bin width's
         // precision ("[223.4, 230.7)", not raw floats) — a documented
         // follow-up, not a regression
-        ("histogram", 0x0f2550e139291e4b),
-        ("boxplot", 0x1e4e90592a30f608),
+        ("histogram", 0x2db8c7988369e39c),
+        ("boxplot", 0xda0e91aeb9572399),
         // 0.24.0 (sipemu/ggplot-rs#171 review finding 5): geom_area()'s
         // default position changed from PositionIdentity to
         // PositionStack. See the docstring above and CHANGELOG [0.24.0].
-        ("area", 0x460dd3463a534157),
-        ("ribbon", 0xd64eb7a91d469399),
-        ("step", 0x4cceadf6cd3d5452),
-        ("density", 0x055db381e3b7d8e5),
-        ("tile", 0x873b1d2d936ab090),
+        ("area", 0xa71c7d45209c710b),
+        ("ribbon", 0xf6cb00e23edc4aa1),
+        ("step", 0x05f1f88bfa8167ba),
+        ("density", 0x9735d0c6f8e9cad1),
+        ("tile", 0x131b2e599f1f4a76),
         ("smooth", SMOOTH_HASH),
-        ("polar", 0x9a387dba9658531e), // #411 polar guides (rings / spokes / labels)
-        ("facet", 0xfd878f16570d2b78),
-        ("facet_stack", 0x1f791f40c6c470df), // #408 hue_pal default palette
-        ("flip", 0x94fdd6d55d9a7be1),
-        ("text", 0x9fc585729f348a51),
-        ("text_dodge", 0x13be0d80ce06e324), // #408 hue_pal default palette
-        ("violin", 0x68cd485311890ec4),
-        ("errorbar", 0xe7abdb6d7e210a85),
-        ("errorbar_dodge", 0x9ab1556242166dcb), // #408 hue_pal default palette
+        ("polar", 0x4825145466f6c7fa), // #411 polar guides (rings / spokes / labels)
+        ("facet", 0xf7e8a518ea073ab8),
+        ("facet_stack", 0x01fa343c8bb9df15), // #408 hue_pal default palette
+        ("flip", 0x99709969dcbffc85),
+        ("text", 0xe7f4c7644ef34f0b),
+        ("text_dodge", 0xcd9c952d9ef3e03e), // #408 hue_pal default palette
+        ("violin", 0x608282e8b25eaebd),
+        ("errorbar", 0x506d523ef97afab9),
+        ("errorbar_dodge", 0x120acd1dcb6a60dc), // #408 hue_pal default palette
         // #237 (fix/size-legend-keys-236): a legend key with no mapped
         // colour of its own (here, `size`'s swatch) now falls back to
         // `theme.geom.ink`, then `theme.legend_text.color`, instead of a
@@ -323,9 +327,9 @@ fn expected() -> Vec<(&'static str, u64)> {
         // default theme's `legend_text.color` is pure black, not that old
         // grey, so this plot's unmapped swatch colour changes too. See
         // CHANGELOG [Unreleased].
-        ("size", 0x44ec9b5af301ad94),
-        ("wide_axis", 0xc0df1cb8d594b7d2),
-        ("big_legend", 0xf2be43094c987ffc), // #408 hue_pal default palette
+        ("size", 0x0862441b8b866c2f),
+        ("wide_axis", 0x4d009883b496a089),
+        ("big_legend", 0xc2fc231d3585cba2), // #408 hue_pal default palette
     ]
 }
 
