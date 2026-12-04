@@ -758,7 +758,7 @@ impl PlotBuilder {
                     .enumerate()
                     .map(|(i, value)| {
                         let ncols =
-                            ncol.unwrap_or_else(|| (levels.len() as f64).sqrt().ceil() as usize);
+                            ncol.unwrap_or_else(|| crate::facet::wrap::default_ncol(levels.len()));
                         let formatted = labeller.format(var, value);
                         Panel {
                             row: crate::facet::wrap::wrap_cell(

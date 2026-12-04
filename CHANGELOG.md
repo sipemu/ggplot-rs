@@ -28,6 +28,14 @@ All notable changes to this project are documented here. The format follows
   #3366FF at 2.13 pt over a grey60 band at alpha 0.4. Under a theme's
   ink / paper the bar and band fills mix from them.
 
+- `facet_wrap`'s default grid follows ggplot2's `wrap_dims()` (R's
+  `n2mfrow`): 3 panels in one row, 5–6 in 2 × 3, … (#565).
+- A legend at the side is centred on the panel's height
+  (`legend.justification = "center"`), not pinned to its top (#566).
+- Default continuous labels as R's `format()`: one shared number of
+  decimals (`0.00 0.05 0.10`, `0.0 2.5 5.0`) and scientific notation
+  where narrower (`0e+00 1e+05 2e+05`) (#567).
+
 ### Fixed
 - `stat_bin` with a bin count anchors the bins on the data minimum
   (`boundary = min − width/2`, ggplot2 4.0) instead of on 0; the counts

@@ -155,12 +155,15 @@ fn top_legend_shifts_down_with_a_larger_plot_margin() {
         bottom: 10.0,
         left: 10.0,
     });
+    // (a whole theme resets the position: set it again after)
     let svg_small = top_legend_plot(two_point_data())
         .theme(small_margin)
+        .legend_position(LegendPosition::Top)
         .render_svg_native_with_size(400, 300)
         .unwrap();
     let svg_large = top_legend_plot(two_point_data())
         .theme(large_margin)
+        .legend_position(LegendPosition::Top)
         .render_svg_native_with_size(400, 300)
         .unwrap();
     let y_small = legend_first_row_y(&svg_small);

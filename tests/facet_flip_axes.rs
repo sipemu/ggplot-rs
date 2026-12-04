@@ -53,10 +53,11 @@ fn flipped_facets_put_categories_left_and_counts_bottom() {
     assert!((p[0].1 - q[0].1).abs() < 0.5, "same x: {p:?} {q:?}");
     assert!((p[0].2 - q[0].2).abs() > 10.0, "stacked: {p:?} {q:?}");
     // Count ticks along the bottom of both panels, in a row.
-    let zeros = at("0");
+    // R's labels for breaks 0, 2.5, …, 10 (#567)
+    let zeros = at("0.0");
     assert_eq!(zeros.len(), 2, "a count axis under each panel: {zeros:?}");
     assert!((zeros[0].2 - zeros[1].2).abs() < 0.5);
-    let tens = at("10");
+    let tens = at("10.0");
     assert!((tens[0].2 - zeros[0].2).abs() < 0.5 && tens[0].1 > zeros[0].1);
     // Titles: the x title ("Category") on the left, rotated; "Count" below.
     let cat = &at("Category")[0];

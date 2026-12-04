@@ -554,7 +554,7 @@ impl PlotRenderer {
         // Compute panel grid dimensions
         let ncol = match &built.facet {
             Facet::Wrap { ncol, .. } => {
-                ncol.unwrap_or_else(|| (built.panels.len() as f64).sqrt().ceil() as usize)
+                ncol.unwrap_or_else(|| crate::facet::wrap::default_ncol(built.panels.len()))
             }
             Facet::Grid { .. } => built.panels.iter().map(|p| p.col).max().unwrap_or(0) + 1,
             Facet::None => 1,
