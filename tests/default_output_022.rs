@@ -25,6 +25,9 @@
 //! `histogram` / `density` changed with ggplot2's bin anchoring and density
 //! range (#561, #563); legends with sorted levels (#560).
 //!
+//! Geom defaults followed ggplot2 4.0 (#564): grey35 bars without an
+//! outline, unfilled densities, 2.3 pt points, boxplots without staples.
+//!
 //! Runs in every feature configuration (no polars/plotters/sf-only API), so
 //! it is part of every `cargo test` job, including `--no-default-features`
 //! and `--no-default-features --features sf`.
@@ -282,7 +285,7 @@ fn big_legend_data() -> Cols {
 /// `0xf2498f530195746b`), which is why this used to differ by feature; the
 /// self-contained `qt` now matches the `regression` (statrs) value, so every
 /// build renders the R-faithful ribbon. Documented in CHANGELOG (#414).
-const SMOOTH_HASH: u64 = 0x4ae0fe1e095246b3;
+const SMOOTH_HASH: u64 = 0x3b12ae7c4bb7bf23;
 
 /// `(name, expected FNV-1a hash)`. Recorded at v0.21.0 (f5fc31e).
 /// Entries marked `#410 key glyph` changed when legend keys started drawing
@@ -293,33 +296,33 @@ const SMOOTH_HASH: u64 = 0x4ae0fe1e095246b3;
 /// in the commit that causes it, and add a CHANGELOG "Changed" line.
 fn expected() -> Vec<(&'static str, u64)> {
     vec![
-        ("point", 0x58b498f402d11b1e), // #410 key glyph
+        ("point", 0x2a50f838a17395aa), // #410 key glyph
         ("line", 0x4fa751608425151e),  // #410 key glyph
         // #411: xend / yend train the position scales (ggplot2), so the
         // segments no longer run off the panel.
         ("segment", 0xb67cc5236f0fa7be),
-        ("bar", 0xf536008f0ea9d0d6),
-        ("col", 0x46727c52ffbcd955), // #408 hue_pal default palette
+        ("bar", 0x8da292ade732041e),
+        ("col", 0xea2569e8232b614f), // #408 hue_pal default palette
         // the bar tooltips' bin edges are rounded to the bin width's
         // precision ("[223.4, 230.7)", not raw floats) — a documented
         // follow-up, not a regression
-        ("histogram", 0x9a608791794279f2),
-        ("boxplot", 0xda0e91aeb9572399),
+        ("histogram", 0x88f4f304e631c210),
+        ("boxplot", 0x68f012111648113f),
         // 0.24.0 (sipemu/ggplot-rs#171 review finding 5): geom_area()'s
         // default position changed from PositionIdentity to
         // PositionStack. See the docstring above and CHANGELOG [0.24.0].
         ("area", 0xa71c7d45209c710b),
-        ("ribbon", 0xf6cb00e23edc4aa1),
+        ("ribbon", 0x0d423ecbb41a18b1),
         ("step", 0x05f1f88bfa8167ba),
-        ("density", 0x778c768f60c2e3b9),
+        ("density", 0x2d97cdfe592a1d6b),
         ("tile", 0x131b2e599f1f4a76),
         ("smooth", SMOOTH_HASH),
-        ("polar", 0x4825145466f6c7fa), // #411 polar guides (rings / spokes / labels)
-        ("facet", 0xf7e8a518ea073ab8),
-        ("facet_stack", 0x01fa343c8bb9df15), // #408 hue_pal default palette
-        ("flip", 0x99709969dcbffc85),
+        ("polar", 0xd3696eb0b0975986), // #411 polar guides (rings / spokes / labels)
+        ("facet", 0x983280d2155b8f98),
+        ("facet_stack", 0x8b7641e5be596e9f), // #408 hue_pal default palette
+        ("flip", 0x453fe2673a5f35c3),
         ("text", 0xe7f4c7644ef34f0b),
-        ("text_dodge", 0xcd9c952d9ef3e03e), // #408 hue_pal default palette
+        ("text_dodge", 0x73c50c48dbdbc37e), // #408 hue_pal default palette
         ("violin", 0x608282e8b25eaebd),
         ("errorbar", 0x506d523ef97afab9),
         ("errorbar_dodge", 0x120acd1dcb6a60dc), // #408 hue_pal default palette
@@ -332,7 +335,7 @@ fn expected() -> Vec<(&'static str, u64)> {
         // CHANGELOG [Unreleased].
         ("size", 0x0862441b8b866c2f),
         ("wide_axis", 0x4d009883b496a089),
-        ("big_legend", 0xc2fc231d3585cba2), // #408 hue_pal default palette
+        ("big_legend", 0x3efa6bed3b83deb6), // #408 hue_pal default palette
     ]
 }
 

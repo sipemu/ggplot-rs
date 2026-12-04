@@ -16,6 +16,9 @@
 //! `histogram` / `density` changed with ggplot2's bin anchoring and density
 //! range (#561, #563); legends with sorted levels (#560).
 //!
+//! Geom defaults followed ggplot2 4.0 (#564): grey35 bars without an
+//! outline, unfilled densities, 2.3 pt points, boxplots without staples.
+//!
 //! `all_positive_stack`'s hash changed under #169 (0.24): see that case's
 //! own data-fn comment below and CHANGELOG's `[0.24.0]` entry — a
 //! documented follow-up, not a regression.
@@ -196,19 +199,19 @@ fn ncol_truncates_data() -> Cols {
 
 fn expected() -> Vec<(&'static str, u64)> {
     vec![
-        ("dodge_facet", 0x5b82b02211c2096e /* #410 key glyph */),
+        ("dodge_facet", 0x24a40f28906585a6 /* #410 key glyph */),
         (
             "dodge_single_panel",
-            0x33119553f1f0756b, /* #410 key glyph */
+            0x50c3c2d3ec9035dd, /* #410 key glyph */
         ),
-        ("jitter_facet", 0x77b254c780e4f29f),
+        ("jitter_facet", 0x6da2d5a99aa9bf0b),
         (
             "stack_mixed_sign",
-            0x097bc24d09cadf26, /* #408 hue_pal default palette */
+            0xc8f2cb2518ad04c0, /* #408 hue_pal default palette */
         ),
         (
             "fill_mixed_sign",
-            0x10d9eb3afdc4f678, /* #408 hue_pal default palette */
+            0x425994a6bd05484c, /* #408 hue_pal default palette */
         ),
         // #169 (0.24): geom_col()'s default position changed from
         // PositionIdentity to PositionStack (ggplot2 parity) — two
@@ -217,7 +220,7 @@ fn expected() -> Vec<(&'static str, u64)> {
         // [0.24.0].
         (
             "all_positive_stack",
-            0x9bd094bc4ab79e73, /* #408 hue_pal default palette */
+            0xb9dadd3d3a48a573, /* #408 hue_pal default palette */
         ),
         // #237 (fix/size-legend-keys-236): the `shape` legend's key glyph
         // has no mapped colour of its own, so it now falls back to
@@ -226,23 +229,23 @@ fn expected() -> Vec<(&'static str, u64)> {
         // follow-up, not a regression. See CHANGELOG [Unreleased].
         (
             "two_discrete_guides",
-            0xd7e41e8a4a8b44cc, /* #408 hue_pal default palette */
+            0xb044ba6818be8adf, /* #408 hue_pal default palette */
         ),
         (
             "one_discrete_guide",
-            0xf8cf5dbef9f39dc1, /* #408 hue_pal default palette */
+            0xb2444f03a028f6a5, /* #408 hue_pal default palette */
         ),
         (
             "ncol_fits",
-            0xdd9a3b0194425f8d, /* #408 hue_pal default palette */
+            0x82b58437d68bb795, /* #408 hue_pal default palette */
         ),
         (
             "ncol_reduces",
-            0x5a1a8088d6069f38, /* #408 hue_pal default palette */
+            0x338ff4fdd1adff3c, /* #408 hue_pal default palette */
         ),
         (
             "ncol_truncates",
-            0x640edb0720d8c7f1, /* #408 hue_pal default palette */
+            0xee199ddbc2e28965, /* #408 hue_pal default palette */
         ),
     ]
 }

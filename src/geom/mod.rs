@@ -248,6 +248,12 @@ pub trait Geom: Send + Sync {
         None
     }
 
+    /// The layer has no fill (ggplot2's `fill = NA`): an unmapped polygon
+    /// key is drawn as an outline only (#564).
+    fn key_hollow(&self) -> bool {
+        false
+    }
+
     /// Geom-specific data preparation after the stat and position steps but
     /// before scale training (ggplot2's `GeomX$setup_data`) — e.g. a tile adds
     /// its `xmin`/`xmax`/`ymin`/`ymax` extents so continuous scales train on
@@ -532,6 +538,14 @@ pub(crate) fn clear_row_extras(backend: &mut dyn DrawBackend) {
 /// since a single stroked polyline can't vary its width along its length.
 /// An optional arrowhead is drawn once per polyline, using the width at its
 /// last point (closest to where a default `ends(Last)` head sits).
+/// Default fill of bars, columns and histograms: ggplot2 4.0's
+/// `col_mix(ink, paper, 0.35)`, grey35 (#564).
+pub const BAR_FILL: (u8, u8, u8) = (89, 89, 89);
+
+/// The outline colour that means "no outline" (ggplot2's `colour = NA`) for
+/// bars, columns and histograms: any other colour draws one (#564).
+pub const NO_OUTLINE: (u8, u8, u8) = (50, 50, 50);
+
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn draw_polyline_with_linewidth(
     backend: &mut dyn DrawBackend,

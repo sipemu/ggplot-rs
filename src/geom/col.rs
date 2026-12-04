@@ -60,8 +60,8 @@ pub struct GeomCol {
 impl Default for GeomCol {
     fn default() -> Self {
         GeomCol {
-            fill: (97, 156, 255),
-            color: (50, 50, 50),
+            fill: crate::geom::BAR_FILL,
+            color: crate::geom::NO_OUTLINE,
             alpha: 1.0,
             width: 0.9,
         }
@@ -144,7 +144,7 @@ impl Geom for GeomCol {
             };
             let style = RectStyle {
                 fill: Some((fr, fg, fb)),
-                stroke: Some(self.color),
+                stroke: (self.color != crate::geom::NO_OUTLINE).then_some(self.color),
                 stroke_width: 0.5,
                 alpha: self.alpha,
                 clip: !coord.is_polar(),
@@ -241,8 +241,9 @@ impl Geom for GeomCol {
     }
 
     fn apply_element_geom(&mut self, el: &crate::theme::elements::ElementGeom) {
-        if let (true, Some(ink)) = (self.color == (50, 50, 50), el.ink) {
-            self.color = ink;
+        // ggplot2 4.0: fill = col_mix(ink, paper, 0.35), no outline
+        if self.fill == crate::geom::BAR_FILL && (el.ink.is_some() || el.paper.is_some()) {
+            self.fill = el.col_mix(0.35);
         }
     }
 

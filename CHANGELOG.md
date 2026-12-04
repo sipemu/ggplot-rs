@@ -19,6 +19,15 @@ All notable changes to this project are documented here. The format follows
   waffle, bullet, timeline, Gantt, hierarchies, flows, finance) keep data
   order.
 
+- Geom defaults follow ggplot2 4.0 (#564): bars, columns and histograms
+  are grey35 (`col_mix(ink, paper, 0.35)`) without an outline (set a
+  `color` for one); a density is a line unless `fill` is mapped or set,
+  mapped fills opaque (set `alpha`), legend keys hollow; boxplots are 0.75
+  of the category spacing wide, without whisker staples, outliers as
+  points; points draw ggplot2's default 2.3 pt radius; the smoother is
+  #3366FF at 2.13 pt over a grey60 band at alpha 0.4. Under a theme's
+  ink / paper the bar and band fills mix from them.
+
 ### Fixed
 - `stat_bin` with a bin count anchors the bins on the data minimum
   (`boundary = min − width/2`, ggplot2 4.0) instead of on 0; the counts

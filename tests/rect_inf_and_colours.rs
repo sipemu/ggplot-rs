@@ -230,10 +230,10 @@ fn sorted_discrete_scale_is_order_independent() {
         // "a" → first palette colour, "c" → third, whatever the data order.
         // fill-opacity is omitted at the default (1.0) — B2-2.
         assert!(
-            svg.contains(r##"fill="#110000" stroke="#323232" stroke-width="0.50" data-x="a""##),
+            svg.contains(r##"fill="#110000" stroke="none" stroke-width="0.50" data-x="a""##),
             "{svg}"
         );
-        assert!(svg.contains(r##"fill="#330000" stroke="#323232" stroke-width="0.50" data-x="c""##));
+        assert!(svg.contains(r##"fill="#330000" stroke="none" stroke-width="0.50" data-x="c""##));
     }
 
     // Convenience form with the default palette.

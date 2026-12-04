@@ -1648,6 +1648,7 @@ fn draw_group_keys(
         let mut props = KeyProps {
             fill: k.fill.map(|(f, _)| f),
             alpha: k.fill.map(|(_, a)| a),
+            hollow: k.hollow,
             ..KeyProps::default()
         };
         for (aes, scale) in group {
