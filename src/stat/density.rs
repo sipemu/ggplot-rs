@@ -15,53 +15,97 @@ impl Default for StatDensity {
     }
 }
 
+impl StatDensity {
+    /// One group's density on `n_points` points over `[lo, hi]`.
+    fn estimate(&self, values: &[f64], lo: f64, hi: f64) -> (Vec<f64>, Vec<f64>) {
+        // R's bw.nrd0 (positive even for zero-spread data).
+        let bandwidth = super::bw_nrd0(values);
+        let step = (hi - lo) / (self.n_points - 1) as f64;
+        // Exact O(n × n_points) evaluation for small inputs; linear binning +
+        // a truncated kernel table for large ones (O(n + n_points × window)),
+        // within ~2e-5 of the peak.
+        let dens = if values.len() >= BINNED_MIN_N {
+            binned_kde(values, bandwidth, lo, step, self.n_points)
+        } else {
+            None
+        }
+        .unwrap_or_else(|| exact_kde(values, bandwidth, lo, step, self.n_points));
+        let xs = (0..self.n_points).map(|i| lo + i as f64 * step).collect();
+        (xs, dens)
+    }
+}
+
 impl Stat for StatDensity {
+    /// Panelwise (#563): as ggplot2, every group's density is evaluated
+    /// over the same range — the panel's x range, the scale's dimension —
+    /// so the curves of `aes(colour = g)` share their ends; each group
+    /// keeps its own bandwidth.
+    fn panelwise(&self) -> bool {
+        true
+    }
+
     fn compute_group(&self, data: &DataFrame, _scales: &ScaleSet) -> DataFrame {
         let x_col = match data.column("x") {
             Some(c) => c,
             None => return DataFrame::new(),
         };
-
-        let values: Vec<f64> = x_col.iter().filter_map(|v| v.as_f64()).collect();
-        if values.len() < 2 {
+        let all: Vec<f64> = x_col.iter().filter_map(|v| v.as_f64()).collect();
+        let lo = all.iter().cloned().fold(f64::INFINITY, f64::min);
+        let hi = all.iter().cloned().fold(f64::NEG_INFINITY, f64::max);
+        if lo.is_nan() || hi.is_nan() || lo >= hi {
             return DataFrame::new();
         }
 
-        // R's bw.nrd0 (positive even for zero-spread data).
-        let bandwidth = super::bw_nrd0(&values);
-
-        let x_min = values.iter().cloned().fold(f64::INFINITY, f64::min) - 3.0 * bandwidth;
-        let x_max = values.iter().cloned().fold(f64::NEG_INFINITY, f64::max) + 3.0 * bandwidth;
-        let step = (x_max - x_min) / (self.n_points - 1) as f64;
-
-        // Exact O(n × n_points) evaluation for small inputs (bit-for-bit the
-        // historical output); linear binning + a truncated kernel table for
-        // large ones (O(n + n_points × window)), within ~2e-5 of the peak.
-        let dens = if values.len() >= BINNED_MIN_N {
-            binned_kde(&values, bandwidth, x_min, step, self.n_points)
-        } else {
-            None
-        }
-        .unwrap_or_else(|| exact_kde(&values, bandwidth, x_min, step, self.n_points));
-
-        let x_vals: Vec<Value> = (0..self.n_points)
-            .map(|i| Value::Float(x_min + i as f64 * step))
+        // The aesthetic groups (colour / fill / group), in first-appearance
+        // order, as the build would have split them.
+        let group_cols: Vec<String> = crate::build::detect_group_columns(data)
+            .into_iter()
+            .filter(|c| c != "x")
             .collect();
-        let y_vals: Vec<Value> = dens.into_iter().map(Value::Float).collect();
+        let mut order: Vec<String> = Vec::new();
+        let mut rows: std::collections::HashMap<String, Vec<usize>> = Default::default();
+        for i in 0..data.nrows() {
+            let key = group_cols
+                .iter()
+                .map(|c| data.column(c).unwrap()[i].to_group_key())
+                .collect::<Vec<_>>()
+                .join("\u{1f}");
+            rows.entry(key.clone())
+                .or_insert_with(|| {
+                    order.push(key);
+                    Vec::new()
+                })
+                .push(i);
+        }
 
         let mut result = DataFrame::new();
-        result.add_column("x".to_string(), x_vals);
-        result.add_column("y".to_string(), y_vals);
-
-        // Carry over grouping columns
-        for col_name in &["color", "fill", "group"] {
-            if let Some(col) = data.column(col_name) {
-                if let Some(first) = col.first() {
-                    result.add_column(col_name.to_string(), vec![first.clone(); self.n_points]);
+        for key in &order {
+            let idx = &rows[key];
+            let values: Vec<f64> = idx.iter().filter_map(|&i| x_col[i].as_f64()).collect();
+            if values.len() < 2 {
+                continue;
+            }
+            let (xs, dens) = self.estimate(&values, lo, hi);
+            let mut part = DataFrame::new();
+            part.add_column("x".to_string(), xs.into_iter().map(Value::Float).collect());
+            part.add_column(
+                "y".to_string(),
+                dens.into_iter().map(Value::Float).collect(),
+            );
+            // Carry the group's colour / fill / group (and facet) values.
+            for col_name in data.column_names() {
+                if col_name == "x" || col_name == "y" {
+                    continue;
+                }
+                if ["color", "fill", "group"].contains(&col_name)
+                    || group_cols.iter().any(|g| g == col_name)
+                {
+                    let first = data.column(col_name).unwrap()[idx[0]].clone();
+                    part.add_column(col_name.to_string(), vec![first; self.n_points]);
                 }
             }
+            result.vstack(&part);
         }
-
         result
     }
 

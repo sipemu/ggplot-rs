@@ -48,8 +48,16 @@ fn bins_anchored_on_the_data_minimum_like_ggplot2() {
             .collect()
     };
     let (xmin, xmax, count) = (col("xmin"), col("xmax"), col("count"));
-    assert!((xmin[0] - 11.4252873563).abs() < 1e-9, "first edge {}", xmin[0]);
-    assert!((xmax[29] - 45.9080459770).abs() < 1e-9, "last edge {}", xmax[29]);
+    assert!(
+        (xmin[0] - 11.4252873563).abs() < 1e-9,
+        "first edge {}",
+        xmin[0]
+    );
+    assert!(
+        (xmax[29] - 45.9080459770).abs() < 1e-9,
+        "last edge {}",
+        xmax[29]
+    );
     let r = [
         2, 4, 3, 4, 3, 3, 4, 3, 4, 3, 4, 3, 4, 3, 4, 3, 3, 4, 3, 3, 3, 4, 3, 4, 3, 3, 4, 3, 4, 2,
     ];
