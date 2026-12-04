@@ -357,7 +357,10 @@ fn density() -> Result<(), Box<dyn std::error::Error>> {
     let df = df! { "value" => value, "group" => group }?;
     GGPlot::new(df)
         .aes(Aes::new().x("value").fill("group").color("group"))
-        .geom_density()
+        .geom_density_with(GeomDensity {
+            alpha: 0.4, // see-through, as `geom_density(alpha = 0.4)`
+            ..Default::default()
+        })
         .scale_fill_brewer(PaletteName::Set1)
         .scale_color_brewer(PaletteName::Set1)
         .title("Density by Group")

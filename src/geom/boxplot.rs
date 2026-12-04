@@ -60,9 +60,10 @@ impl Default for GeomBoxplot {
             outlier_color: None,
             outlier_shape: PointShape::Circle,
             outlier_filled: false,
-            outlier_size: 2.0,
+            outlier_size: 2.3, // ggplot2's outlier.size 1.5 (#564)
             outlier_alpha: 1.0,
-            staple_width: 0.5,
+            // ggplot2: no staples (staplewidth = 0) (#564)
+            staple_width: 0.0,
         }
     }
 }
@@ -174,8 +175,15 @@ impl Geom for GeomBoxplot {
             };
 
             let half_width = if x_is_discrete {
-                let n = x_scale.map(|s| s.breaks().len()).unwrap_or(1);
-                self.width / (n.max(1) as f64 * 2.5) / x_mapper.slot_n(i)
+                // `width` of the distance between neighbouring categories,
+                // as ggplot2 (0.75 by default, #564); one category spans
+                // the expanded axis' 1 / 2.2
+                let b = x_scale.map(|s| s.breaks()).unwrap_or_default();
+                let slot = match b.as_slice() {
+                    [a, c, ..] => (c.0 - a.0).abs(),
+                    _ => 1.0 / 2.2,
+                };
+                self.width * slot / 2.0 / x_mapper.slot_n(i)
             } else {
                 0.03
             };

@@ -8,6 +8,10 @@ use crate::render::RenderError;
 use crate::scale::ScaleSet;
 use crate::stat::density::StatDensity;
 use crate::stat::Stat;
+
+/// The fill that means "none" (ggplot2's `fill = NA`): a density is a
+/// line unless `fill` is mapped or set (#564).
+pub const NO_FILL: (u8, u8, u8) = (97, 156, 255);
 use crate::theme::Theme;
 
 use super::{Geom, GeomParams};
@@ -27,9 +31,9 @@ pub struct GeomDensity {
 impl Default for GeomDensity {
     fn default() -> Self {
         GeomDensity {
-            fill: (97, 156, 255),
+            fill: NO_FILL,
             color: (50, 50, 50),
-            alpha: 0.3,
+            alpha: 1.0,
             line_width: 1.0,
             split: None,
         }
@@ -38,7 +42,11 @@ impl Default for GeomDensity {
 
 impl Geom for GeomDensity {
     fn key_fill(&self) -> Option<((u8, u8, u8), f64)> {
-        Some((self.fill, self.alpha))
+        (self.fill != NO_FILL).then_some((self.fill, self.alpha))
+    }
+
+    fn key_hollow(&self) -> bool {
+        self.fill == NO_FILL
     }
 
     fn draw(
@@ -88,13 +96,11 @@ impl Geom for GeomDensity {
             }
             let first_idx = indices[0];
 
-            // Resolve fill: use fill scale if fill column exists, else use color scale, else default
+            // Fill: the fill scale, else a set fill; none by default — as
+            // ggplot2 (fill NA), a colour-only density is a line (#564).
             let fill_color = fill_col
                 .and_then(|fc| scales.map_color(&Aesthetic::Fill, &fc[first_idx]))
-                .or_else(|| {
-                    color_col.and_then(|cc| scales.map_color(&Aesthetic::Color, &cc[first_idx]))
-                })
-                .unwrap_or(self.fill);
+                .or((self.fill != NO_FILL).then_some(self.fill));
 
             // Resolve line: use color scale if color column exists, else use fill scale, else default
             let line_color = color_col
@@ -126,8 +132,12 @@ impl Geom for GeomDensity {
                     poly.extend(low_n.iter().rev());
                     vec![(poly, fill_color)]
                 }
-                Some(sp) => super::area::split_band(sp, &up_n, &low_n, x_scale, y_scale),
+                Some(sp) => super::area::split_band(sp, &up_n, &low_n, x_scale, y_scale)
+                    .into_iter()
+                    .map(|(p, c)| (p, Some(c)))
+                    .collect(),
             };
+            let parts = parts.into_iter().filter_map(|(poly, c)| Some((poly, c?)));
             for (poly, colour) in parts {
                 if poly.len() >= 3 {
                     backend.draw_polygon(

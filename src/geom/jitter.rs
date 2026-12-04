@@ -26,7 +26,7 @@ pub struct GeomJitter {
 impl Default for GeomJitter {
     fn default() -> Self {
         GeomJitter {
-            size: 3.0,
+            size: 2.3, // as geom_point (#564)
             color: (0, 0, 0),
             alpha: 1.0,
             width: None,

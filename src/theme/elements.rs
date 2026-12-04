@@ -180,6 +180,18 @@ impl ElementGeom {
     /// Builder for [`ink`](Self::ink) — `#[non_exhaustive]` blocks a
     /// cross-crate struct literal even with `..Default::default()`, so
     /// each field gets one of these.
+    /// ggplot2's `col_mix(ink, paper, amount)`: `amount` of the way from
+    /// ink (default black) to paper (default white) — e.g. 0.35 is a bar's
+    /// default fill, grey35 under the default ink and paper.
+    pub fn col_mix(&self, amount: f64) -> (u8, u8, u8) {
+        let (i, p) = (
+            self.ink.unwrap_or((0, 0, 0)),
+            self.paper.unwrap_or((255, 255, 255)),
+        );
+        let m = |a: u8, b: u8| (a as f64 + (b as f64 - a as f64) * amount).round() as u8;
+        (m(i.0, p.0), m(i.1, p.1), m(i.2, p.2))
+    }
+
     pub fn with_ink(mut self, color: (u8, u8, u8)) -> Self {
         self.ink = Some(color);
         self

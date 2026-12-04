@@ -19,6 +19,8 @@ use ggplot_rs::prelude::*;
 const WHITE: (u8, u8, u8) = (255, 255, 255);
 const BLACK: (u8, u8, u8) = (0, 0, 0);
 const GREY: (u8, u8, u8) = (50, 50, 50);
+/// An explicit bar outline (the default draws none, #564).
+const OUTLINE: (u8, u8, u8) = (64, 64, 64);
 
 fn floats(v: &[f64]) -> Vec<Value> {
     v.iter().map(|&f| Value::Float(f)).collect()
@@ -699,7 +701,7 @@ fn ink_recolours_geom_tile_and_an_explicit_colour_is_unaffected() {
 }
 
 #[test]
-fn ink_recolours_geom_bar_and_an_explicit_colour_is_unaffected() {
+fn ink_and_paper_mix_geom_bar_fill_and_an_explicit_colour_outlines() {
     let data = frame(vec![("x", strs(&["a", "a", "b", "b", "b"]))]);
     let aes = || Aes::new().x("x");
 
@@ -709,22 +711,23 @@ fn ink_recolours_geom_bar_and_an_explicit_colour_is_unaffected() {
         .theme(ink_theme())
         .render_svg_native_with_size(300, 200)
         .unwrap();
-    assert!(svg.contains("stroke=\"#FFFFFF\""), "{svg}");
+    // ggplot2 4.0: fill col_mix(ink, paper, 0.35), no outline (#564)
+    assert!(svg.contains("fill=\"#A6A6A6\" stroke=\"none\""), "{svg}");
 
     let explicit = GGPlot::new(data)
         .aes(aes())
         .geom_bar_with(GeomBar {
-            color: GREY,
+            color: OUTLINE,
             ..Default::default()
         })
         .theme(ink_theme())
         .render_svg_native_with_size(300, 200)
         .unwrap();
-    assert!(explicit.contains("stroke=\"#323232\""), "{explicit}");
+    assert!(explicit.contains("stroke=\"#404040\""), "{explicit}");
 }
 
 #[test]
-fn ink_recolours_geom_col_and_an_explicit_colour_is_unaffected() {
+fn ink_and_paper_mix_geom_col_fill_and_an_explicit_colour_outlines() {
     let data = frame(vec![("x", strs(&["a", "b"])), ("y", floats(&[2.0, 3.0]))]);
     let aes = || Aes::new().x("x").y("y");
 
@@ -734,18 +737,19 @@ fn ink_recolours_geom_col_and_an_explicit_colour_is_unaffected() {
         .theme(ink_theme())
         .render_svg_native_with_size(300, 200)
         .unwrap();
-    assert!(svg.contains("stroke=\"#FFFFFF\""), "{svg}");
+    // ggplot2 4.0: fill col_mix(ink, paper, 0.35), no outline (#564)
+    assert!(svg.contains("fill=\"#A6A6A6\" stroke=\"none\""), "{svg}");
 
     let explicit = GGPlot::new(data)
         .aes(aes())
         .geom_col_with(GeomCol {
-            color: GREY,
+            color: OUTLINE,
             ..Default::default()
         })
         .theme(ink_theme())
         .render_svg_native_with_size(300, 200)
         .unwrap();
-    assert!(explicit.contains("stroke=\"#323232\""), "{explicit}");
+    assert!(explicit.contains("stroke=\"#404040\""), "{explicit}");
 }
 
 #[test]
@@ -928,7 +932,7 @@ fn ink_recolours_geom_contour_and_an_explicit_colour_is_unaffected() {
 }
 
 #[test]
-fn ink_recolours_geom_histogram_and_an_explicit_colour_is_unaffected() {
+fn ink_and_paper_mix_geom_histogram_fill_and_an_explicit_colour_outlines() {
     let data = frame(vec![(
         "x",
         floats(&(0..30).map(|i| i as f64 * 0.2).collect::<Vec<_>>()),
@@ -941,18 +945,19 @@ fn ink_recolours_geom_histogram_and_an_explicit_colour_is_unaffected() {
         .theme(ink_theme())
         .render_svg_native_with_size(300, 200)
         .unwrap();
-    assert!(svg.contains("stroke=\"#FFFFFF\""), "{svg}");
+    // ggplot2 4.0: fill col_mix(ink, paper, 0.35), no outline (#564)
+    assert!(svg.contains("fill=\"#A6A6A6\" stroke=\"none\""), "{svg}");
 
     let explicit = GGPlot::new(data)
         .aes(aes())
         .geom_histogram_with(GeomHistogram {
-            color: GREY,
+            color: OUTLINE,
             ..Default::default()
         })
         .theme(ink_theme())
         .render_svg_native_with_size(300, 200)
         .unwrap();
-    assert!(explicit.contains("stroke=\"#323232\""), "{explicit}");
+    assert!(explicit.contains("stroke=\"#404040\""), "{explicit}");
 }
 
 #[test]

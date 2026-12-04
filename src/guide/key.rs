@@ -81,6 +81,8 @@ pub struct LayerKey {
     pub aesthetics: Vec<Aesthetic>,
     /// The layer's constant fill and alpha ([`Geom::key_fill`](crate::geom::Geom::key_fill), #473).
     pub fill: Option<((u8, u8, u8), f64)>,
+    /// The layer has no fill ([`Geom::key_hollow`](crate::geom::Geom::key_hollow)).
+    pub hollow: bool,
 }
 
 /// The mapped values a key is drawn with (each `None` = not mapped in this
@@ -94,6 +96,8 @@ pub(crate) struct KeyProps {
     pub size: Option<f64>,
     pub alpha: Option<f64>,
     pub linewidth: Option<f64>,
+    /// No fill unless one is mapped (ggplot2's `fill = NA`).
+    pub hollow: bool,
 }
 
 /// Draw `glyph` into the key square at `(x, y)` of side `s`.
@@ -158,7 +162,10 @@ pub(crate) fn draw_key(
         KeyGlyph::Polygon => backend.draw_rect(
             at(0.0, 0.0),
             at(1.0, 1.0),
-            &rect(Some(poly_fill), props.color),
+            &rect(
+                (!props.hollow || props.fill.is_some()).then_some(poly_fill),
+                props.color,
+            ),
         )?,
         KeyGlyph::Smooth => {
             let band = props.fill.or(props.color).unwrap_or((153, 153, 153));

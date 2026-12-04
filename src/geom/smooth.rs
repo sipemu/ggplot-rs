@@ -23,13 +23,20 @@ pub struct GeomSmooth {
     pub method: SmoothMethod,
 }
 
+/// ggplot2's default smoother line colour (`accent`, #3366FF).
+pub const SMOOTH_COLOR: (u8, u8, u8) = (51, 102, 255);
+/// ggplot2's default band fill, `col_mix(ink, paper, 0.6)` (grey60).
+pub const SMOOTH_FILL: (u8, u8, u8) = (153, 153, 153);
+
 impl Default for GeomSmooth {
     fn default() -> Self {
         GeomSmooth {
-            color: (51, 102, 204),
-            fill: (51, 102, 204),
-            line_width: 1.5,
-            alpha: 0.2,
+            // ggplot2 4.0: accent #3366FF, linewidth 1 (2.13 pt); the band
+            // col_mix(ink, paper, 0.6) = grey60 at alpha 0.4 (#564)
+            color: SMOOTH_COLOR,
+            fill: SMOOTH_FILL,
+            line_width: 2.13,
+            alpha: 0.4,
             se: true,
             n_points: 80,
             method: SmoothMethod::Lm,
@@ -273,12 +280,11 @@ impl Geom for GeomSmooth {
     }
 
     fn apply_element_geom(&mut self, el: &crate::theme::elements::ElementGeom) {
-        const DEFAULT: (u8, u8, u8) = (51, 102, 204);
-        if let (true, Some(accent)) = (self.color == DEFAULT, el.accent) {
+        if let (true, Some(accent)) = (self.color == SMOOTH_COLOR, el.accent) {
             self.color = accent;
         }
-        if let (true, Some(accent)) = (self.fill == DEFAULT, el.accent) {
-            self.fill = accent;
+        if self.fill == SMOOTH_FILL && (el.ink.is_some() || el.paper.is_some()) {
+            self.fill = el.col_mix(0.6);
         }
     }
 

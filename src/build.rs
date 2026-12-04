@@ -584,6 +584,7 @@ impl PlotBuilder {
             .map(|bl| crate::guide::key::LayerKey {
                 glyph: bl.key_glyph,
                 fill: bl.geom.key_fill(),
+                hollow: bl.geom.key_hollow(),
                 aesthetics: crate::guide::legend::LEGEND_AESTHETICS
                     .iter()
                     .filter(|a| bl.data.has_column(a.col_name()))
