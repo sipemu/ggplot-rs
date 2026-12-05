@@ -464,7 +464,7 @@ fn flows() -> Result<(), Box<dyn std::error::Error>> {
                 ),
         )
         .geom_point_with(GeomPoint {
-            size: 5.0,
+            size: 4.0, // ggplot2 units: a 5 pt radius
             color: (40, 44, 52),
             alpha: 1.0,
             ..Default::default()

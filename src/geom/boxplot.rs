@@ -60,7 +60,7 @@ impl Default for GeomBoxplot {
             outlier_color: None,
             outlier_shape: PointShape::Circle,
             outlier_filled: false,
-            outlier_size: 2.3, // ggplot2's outlier.size 1.5 (#564)
+            outlier_size: 1.5, // ggplot2's outlier.size (#571)
             outlier_alpha: 1.0,
             // ggplot2: no staples (staplewidth = 0) (#564)
             staple_width: 0.0,
@@ -317,7 +317,7 @@ impl Geom for GeomBoxplot {
                             let (ox, oy) = coord.transform((nx, ny), &plot_area);
                             backend.draw_circle(
                                 (ox, oy),
-                                self.outlier_size,
+                                super::point_radius(self.outlier_size),
                                 &PointStyle {
                                     color: self.outlier_color.unwrap_or(self.color),
                                     alpha: self.outlier_alpha,

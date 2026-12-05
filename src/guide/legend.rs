@@ -672,6 +672,7 @@ pub(crate) fn size_key_diameter(
             scale
                 .map_fraction_to_size(*pos)
                 .or_else(|| scales.map_size(&Value::Str(label.clone())))
+                .map(crate::geom::point_radius)
                 .unwrap_or(3.0)
         })
         .fold(0.0_f64, f64::max);
@@ -1552,6 +1553,7 @@ fn draw_legend_swatch(
             let size = scale
                 .map_fraction_to_size(pos)
                 .or_else(|| scales.map_size(&value))
+                .map(crate::geom::point_radius)
                 .unwrap_or(3.0);
             backend.draw_shape(
                 (center_x, center_y),

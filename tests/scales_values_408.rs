@@ -70,7 +70,9 @@ fn size_manual_and_identity() {
     let ri = radii(&identity);
     // No legend for an identity scale: only the three data points.
     assert_eq!(ri.len(), 3, "{ri:?}");
-    assert!((ri[2] / ri[0] - 9.0 / 2.0).abs() < 0.05, "{ri:?}");
+    // ggplot2 sizes 2 and 9 drawn at `point_radius` (#571)
+    let pr = ggplot_rs::geom::point_radius;
+    assert!((ri[2] / ri[0] - pr(9.0) / pr(2.0)).abs() < 0.05, "{ri:?}");
 }
 
 #[test]

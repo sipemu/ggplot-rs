@@ -22,7 +22,7 @@ pub struct GeomQQ {
 impl Default for GeomQQ {
     fn default() -> Self {
         GeomQQ {
-            size: 3.0,
+            size: 1.5, // ggplot2's (#571)
             color: (0, 0, 0),
             alpha: 1.0,
         }
@@ -88,7 +88,7 @@ impl Geom for GeomQQ {
 
             backend.draw_shape(
                 (px, py),
-                self.size,
+                super::point_radius(self.size),
                 &PointStyle {
                     color: pt_color,
                     alpha: self.alpha,
