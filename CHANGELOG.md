@@ -5,6 +5,17 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+- Point `size` is in ggplot2's units (#571), not a radius in points: a
+  point of size `s` draws R's radius `0.375·(s·.pt + stroke·.stroke/2)`
+  plus half its border (≈ 1.067·s + 0.709 pt; the default 1.5 → 2.3 pt).
+  Applies to points, jitter, Q-Q, point ranges, counts, boxplot outliers,
+  `geom_sf` symbols and size legends, so `scale_size(range = c(1, 6))`,
+  `scale_size_area()` and explicit sizes draw as in R. Defaults are
+  ggplot2's: points / jitter / Q-Q / outliers 1.5, pointrange 2 (0.5 ×
+  fatten 4), `geom_count` 1–6. An explicit size draws larger than before
+  (size 3 was a 3 pt radius, now 3.9 pt).
+
 ## [0.73.0] — 2026-12-04
 
 ### Added

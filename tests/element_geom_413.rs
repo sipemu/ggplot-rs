@@ -22,7 +22,9 @@ fn pointsize_and_linewidth_defaults() {
         })
         .render_svg_native_with_size(300, 200)
         .unwrap();
-    assert!(svg.contains(" r=\"7.00\""), "point size");
+    // pointsize 7 in ggplot2's units (#571)
+    let r = format!(" r=\"{:.2}\"", ggplot_rs::geom::point_radius(7.0));
+    assert!(svg.contains(&r), "point size");
     assert!(svg.contains("stroke-width=\"4.00\""), "line width");
     // An explicit size still wins.
     let svg = GGPlot::new(data())
@@ -34,5 +36,6 @@ fn pointsize_and_linewidth_defaults() {
         .theme_with(|t| t.geom = ElementGeom::default().with_pointsize(7.0))
         .render_svg_native_with_size(300, 200)
         .unwrap();
-    assert!(svg.contains(" r=\"2.00\""));
+    let r = format!(" r=\"{:.2}\"", ggplot_rs::geom::point_radius(2.0));
+    assert!(svg.contains(&r), "explicit size 2");
 }

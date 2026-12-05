@@ -160,11 +160,14 @@ fn a_size_legend_whose_keys_already_fit_is_byte_identical() {
     let a = plot().render_svg_native_with_size(300, 200).unwrap();
     let b = plot().render_svg_native_with_size(300, 200).unwrap();
     assert_eq!(a, b);
+    // The default range's largest key (size 6, ggplot2's units #571) is
+    // 14.2 pt across: the box fits it, else stays the theme default (12).
+    let want = (2.0 * ggplot_rs::geom::point_radius(6.0)).max(12.0);
     let diameters = key_box_diameters(&a);
     for d in diameters {
         assert!(
-            (d - 12.0).abs() < 1e-6,
-            "an unscaled size legend's key box should stay the theme default (12px): {d}"
+            (d - want).abs() < 0.01,
+            "an unscaled size legend's key box: {d}, want {want}"
         );
     }
 }

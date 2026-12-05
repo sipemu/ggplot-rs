@@ -47,8 +47,10 @@ fn legend_markup(with_legend: &str, without_legend: &str) -> String {
 }
 
 fn circle_radii(svg: &str) -> Vec<f64> {
+    // legend keys only: data points are `gg-mark`s
     svg.split("<circle ")
         .skip(1)
+        .filter(|s| !s[..s.find('>').unwrap_or(s.len())].contains("gg-mark"))
         .filter_map(|s| s.split("r=\"").nth(1))
         .filter_map(|s| s.split('"').next())
         .filter_map(|s| s.parse::<f64>().ok())
@@ -119,7 +121,10 @@ fn size_legend_keys_scale_with_their_break_not_all_the_minimum() {
     let expected: Vec<f64> = scale
         .breaks()
         .iter()
-        .map(|(fraction, _)| scale.map_fraction_to_size(*fraction).unwrap())
+        .map(|(fraction, _)| {
+            // ggplot2 sizes draw at `point_radius` (#571)
+            ggplot_rs::geom::point_radius(scale.map_fraction_to_size(*fraction).unwrap())
+        })
         .collect();
 
     assert_eq!(

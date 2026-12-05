@@ -58,9 +58,8 @@ pub struct GeomPoint {
 impl Default for GeomPoint {
     fn default() -> Self {
         GeomPoint {
-            // radius in points: ggplot2's default size 1.5 draws a 2.3 pt
-            // radius dot (#564)
-            size: 2.3,
+            // ggplot2's default size (a 2.3 pt radius dot, #571)
+            size: 1.5,
             color: (0, 0, 0),
             alpha: 1.0,
             visibility: PointVisibility::Visible,
@@ -285,7 +284,7 @@ pub(crate) fn draw_points(
 
         backend.draw_shape(
             (px, py),
-            size,
+            super::point_radius(size),
             &PointStyle {
                 color: (r, g, b),
                 alpha,
