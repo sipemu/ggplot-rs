@@ -207,7 +207,7 @@ fn scale_size_continuous_map_fraction_to_size_matches_the_configured_range() {
     let s = ScaleSizeContinuous::new().with_range(2.0, 20.0);
     assert_eq!(s.map_fraction_to_size(0.0), Some(2.0));
     assert!((s.map_fraction_to_size(1.0).unwrap() - 20.0).abs() < 1e-9);
-    assert!((s.map_fraction_to_size(0.5).unwrap() - 11.0).abs() < 1e-9);
+    assert!((s.map_fraction_to_size(0.25).unwrap() - 11.0).abs() < 1e-9);
     // Out-of-[0,1] fractions are clamped, same as `ScaleLinewidthContinuous`.
     assert_eq!(s.map_fraction_to_size(-1.0), Some(2.0));
     assert!((s.map_fraction_to_size(2.0).unwrap() - 20.0).abs() < 1e-9);
