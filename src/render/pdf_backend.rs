@@ -331,6 +331,10 @@ impl DrawBackend for PdfBackend {
         }
         let r = radius.max(0.0);
         let poly: Vec<(f64, f64)> = match style.shape {
+            PointShape::Blank => return Ok(()),
+            PointShape::Asterisk | PointShape::SquareCross => {
+                return super::backend::draw_point_strokes(self, (cx, cy), radius, style)
+            }
             PointShape::Circle => return self.draw_circle((cx, cy), radius, style),
             PointShape::Square => vec![
                 (cx - r, cy - r),
