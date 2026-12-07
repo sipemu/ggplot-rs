@@ -236,6 +236,13 @@ impl Scale for ScaleColorGradient2 {
             return Some(self.na_value);
         };
 
+        if lo == hi {
+            return Some((self.mid.r, self.mid.g, self.mid.b));
+        }
+        // scales::rescale_mid uses a symmetric domain around the midpoint.
+        let extent = (self.midpoint - lo).abs().max((hi - self.midpoint).abs());
+        let (lo, hi) = (self.midpoint - extent, self.midpoint + extent);
+
         // Map relative to midpoint
         let c = if f <= self.midpoint {
             let range = self.midpoint - lo;
