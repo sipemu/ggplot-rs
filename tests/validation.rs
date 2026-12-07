@@ -258,7 +258,10 @@ fn test_stat_smooth_lm_vs_r() {
 
     let plot = GGPlot::new(input)
         .aes(Aes::new().x("x").y("y"))
-        .geom_smooth();
+        .geom_smooth_with(GeomSmooth {
+            method: SmoothMethod::Lm,
+            ..Default::default()
+        });
     let built = plot.build();
 
     let actual = &built.layers[0].data;

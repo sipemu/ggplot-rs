@@ -17,7 +17,7 @@ fn loess_interval_matches_r() {
         ("y".to_string(), y.into_iter().map(Value::Float).collect()),
     ])
     .aes(Aes::new().x("x").y("y"))
-    .geom_smooth_with(GeomSmooth::default().loess(0.75))
+    .geom_smooth()
     .build();
     let d = &built.layers[0].data;
     let col = |c: &str| -> Vec<f64> {
@@ -50,5 +50,44 @@ fn loess_interval_matches_r() {
             "row {}: half-width {half} vs R {half_r}",
             i + 1
         );
+    }
+}
+
+#[test]
+fn auto_smooth_uses_the_largest_group_across_panels() {
+    fn fits(n: usize, method: SmoothMethod) -> Vec<Value> {
+        let mut x = Vec::new();
+        let mut y = Vec::new();
+        let mut panel = Vec::new();
+        for (label, size) in [("big", n), ("small", 20)] {
+            for i in 0..size {
+                let t = i as f64 / size as f64;
+                x.push(Value::Float(t));
+                y.push(Value::Float((9.0 * t).sin()));
+                panel.push(Value::Str(label.into()));
+            }
+        }
+        let plot = GGPlot::new(vec![
+            ("x".into(), x),
+            ("y".into(), y),
+            ("panel".into(), panel),
+        ])
+        .aes(Aes::new().x("x").y("y"))
+        .geom_smooth_with(GeomSmooth {
+            method,
+            se: false,
+            ..Default::default()
+        })
+        .facet_wrap("panel", None)
+        .build();
+        plot.layers[0].data.column("y").unwrap().to_vec()
+    }
+    for (n, method) in [
+        (999, SmoothMethod::Loess { span: 0.75 }),
+        (1000, SmoothMethod::Gam),
+    ] {
+        let auto = fits(n, SmoothMethod::Auto);
+        assert_eq!(auto.len(), 160);
+        assert_eq!(auto, fits(n, method));
     }
 }

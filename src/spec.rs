@@ -203,7 +203,7 @@ pub enum ShowLegendSpec {
 pub struct LayerParams {
     /// histogram / freqpoly bin count.
     pub bins: Option<usize>,
-    /// smooth: `"lm"` (default) or `"loess"`.
+    /// smooth: automatic when omitted, or explicitly `"lm"` / `"loess"`.
     pub method: Option<String>,
     /// smooth (loess) span.
     pub span: Option<f64>,
@@ -1563,7 +1563,8 @@ pub fn add_geom(plot: GGPlot, geom: &str, p: &LayerParams) -> Result<GGPlot, Str
         "smooth" => {
             let mut g = GeomSmooth::default();
             match p.method.as_deref() {
-                None | Some("lm") => {}
+                None => {}
+                Some("lm") => g.method = SmoothMethod::Lm,
                 Some("loess") => g = g.loess(p.span.unwrap_or(0.75)),
                 Some(m) => return Err(format!("unknown smooth method '{m}' (expected lm, loess)")),
             }

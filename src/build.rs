@@ -998,7 +998,7 @@ impl PlotBuilder {
             data: layer_data,
             mapping: layer_mapping,
             mut geom,
-            stat,
+            mut stat,
             position,
             params: _,
             show_legend,
@@ -1235,6 +1235,7 @@ impl PlotBuilder {
         working_data = if !group_cols.is_empty() {
             let groups =
                 working_data.group_by(&group_cols.iter().map(|s| s.as_str()).collect::<Vec<_>>());
+            stat.setup_group_size(groups.iter().map(DataFrame::nrows).max().unwrap_or(0));
             let mut result = DataFrame::new();
             for group in groups {
                 let mut computed = stat.compute_group(&group, scale_set);

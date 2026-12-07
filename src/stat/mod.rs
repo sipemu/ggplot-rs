@@ -67,6 +67,9 @@ pub trait Stat: Send + Sync {
     /// Transform data for a single group.
     fn compute_group(&self, data: &DataFrame, scales: &ScaleSet) -> DataFrame;
 
+    /// Set layer-wide parameters after the aesthetic and facet groups are known.
+    fn setup_group_size(&mut self, _largest_group: usize) {}
+
     /// Required aesthetics this stat needs.
     fn required_aes(&self) -> Vec<Aesthetic>;
 
