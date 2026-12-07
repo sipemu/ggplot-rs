@@ -168,6 +168,46 @@ fn test_stat_count_vs_r() {
 }
 
 #[test]
+fn geom_bar_sums_mapped_weights_by_x() {
+    // ggplot2 4.0.3: layer_data(ggplot(df, aes(x, weight = weight)) +
+    //   geom_bar(position = "identity"))$count
+    let mut data = DataFrame::new();
+    data.add_column(
+        "x".into(),
+        ["A", "A", "B", "B", "C", "C"]
+            .map(|x| Value::Str(x.into()))
+            .to_vec(),
+    );
+    data.add_column(
+        "weight".into(),
+        vec![
+            Value::Integer(1),
+            Value::Float(2.5),
+            Value::Integer(-4),
+            Value::Na,
+            Value::Float(f64::NAN),
+            Value::Na,
+        ],
+    );
+
+    let aes = Aes::new().x("x");
+    for (mapping, expected) in [
+        (aes.clone().weight("weight"), [3.5, -4.0, 0.0]),
+        (aes, [2.0, 2.0, 2.0]),
+    ] {
+        let built = GGPlot::new(data.clone())
+            .aes(mapping)
+            .geom_bar()
+            .position(PositionIdentity)
+            .build();
+        let bars = &built.layers[0].data;
+        for column in ["count", "y"] {
+            assert_eq!(bars.column(column).unwrap(), expected.map(Value::Float));
+        }
+    }
+}
+
+#[test]
 fn test_stat_bin_vs_r() {
     // geom_histogram() uses StatBin with bins=30 by default.
     let input = DataFrame::from_csv("validation/fixtures/data/uniform_100.csv").unwrap();

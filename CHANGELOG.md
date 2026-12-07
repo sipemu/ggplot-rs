@@ -5,6 +5,10 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+- `geom_bar()` now sums mapped weights at each x, as in ggplot2's
+  `stat_count()`. Previously it always counted rows.
+
 ## [0.73.0] — 2026-12-04
 
 ### Added

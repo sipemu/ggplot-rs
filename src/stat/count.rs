@@ -4,7 +4,7 @@ use crate::scale::ScaleSet;
 
 use super::Stat;
 
-/// Counts occurrences of each unique x value.
+/// Sums the weights at each x, counting each row as one when weight is unmapped.
 pub struct StatCount;
 
 impl Stat for StatCount {
@@ -14,11 +14,16 @@ impl Stat for StatCount {
             None => return DataFrame::new(),
         };
 
-        // Count unique x values (first-seen order; O(1) per row, borrowed keys).
-        let mut counts: indexmap::IndexMap<std::borrow::Cow<'_, str>, usize> =
+        let weights = data.column("weight");
+        let mut counts: indexmap::IndexMap<std::borrow::Cow<'_, str>, f64> =
             indexmap::IndexMap::new();
-        for v in x_col {
-            *counts.entry(v.key_str()).or_insert(0) += 1;
+        for (i, x) in x_col.iter().enumerate() {
+            // ggplot2 uses rowsum(..., na.rm = TRUE), including a zero for
+            // an x whose mapped weights are all missing.
+            let weight = weights.map_or(1.0, |col| {
+                col[i].as_f64().filter(|w| !w.is_nan()).unwrap_or(0.0)
+            });
+            *counts.entry(x.key_str()).or_default() += weight;
         }
 
         let mut result = DataFrame::new();
@@ -42,10 +47,7 @@ impl Stat for StatCount {
             x_values
         };
 
-        let y_values: Vec<Value> = counts
-            .iter()
-            .map(|(_, c)| Value::Float(*c as f64))
-            .collect();
+        let y_values: Vec<Value> = counts.values().copied().map(Value::Float).collect();
 
         result.add_column("x".to_string(), x_values);
         result.add_column("y".to_string(), y_values.clone());
