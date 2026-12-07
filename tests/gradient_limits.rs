@@ -231,3 +231,10 @@ fn frame(cols: Vec<(&str, Vec<Value>)>) -> Vec<(String, Vec<Value>)> {
 fn floats(v: &[f64]) -> Vec<Value> {
     v.iter().map(|&f| Value::Float(f)).collect()
 }
+
+#[test]
+fn gradient2_interpolates_in_lab() {
+    let s = ScaleColorGradient2::new(Aesthetic::Fill).with_limits(-10.0, 10.0);
+    assert_eq!(s.map_to_color(&c(5.0)), Some((255, 158, 129)));
+    assert_eq!(s.map_to_color(&c(-5.0)), Some((179, 139, 255)));
+}

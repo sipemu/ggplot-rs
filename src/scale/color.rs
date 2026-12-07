@@ -36,6 +36,66 @@ impl RGBAColor {
     }
 }
 
+/// sRGB → CIE Lab, with a D65 white point. Standard
+/// conversion (sRGB → linear → XYZ → Lab).
+pub(super) fn srgb_to_lab((r, g, b): (u8, u8, u8)) -> (f64, f64, f64) {
+    let to_linear = |c: u8| {
+        let c = c as f64 / 255.0;
+        if c <= 0.04045 {
+            c / 12.92
+        } else {
+            ((c + 0.055) / 1.055).powf(2.4)
+        }
+    };
+    let (rl, gl, bl) = (to_linear(r), to_linear(g), to_linear(b));
+    // sRGB -> XYZ (D65)
+    let x = rl * 0.4124564 + gl * 0.3575761 + bl * 0.1804375;
+    let y = rl * 0.2126729 + gl * 0.7151522 + bl * 0.0721750;
+    let z = rl * 0.0193339 + gl * 0.1191920 + bl * 0.9503041;
+    // D65 white point
+    let (xn, yn, zn) = (0.95047, 1.0, 1.08883);
+    let f = |t: f64| {
+        if t > (6.0f64 / 29.0).powi(3) {
+            t.cbrt()
+        } else {
+            t / (3.0 * (6.0f64 / 29.0).powi(2)) + 4.0 / 29.0
+        }
+    };
+    let (fx, fy, fz) = (f(x / xn), f(y / yn), f(z / zn));
+    (116.0 * fy - 16.0, 500.0 * (fx - fy), 200.0 * (fy - fz))
+}
+
+/// Interpolate two sRGB colours in CIE Lab, as in ggplot2's gradient scales.
+pub(super) fn lerp_lab(from: RGBAColor, to: RGBAColor, t: f64) -> (u8, u8, u8) {
+    let (l0, a0, b0) = srgb_to_lab((from.r, from.g, from.b));
+    let (l1, a1, b1) = srgb_to_lab((to.r, to.g, to.b));
+    let fy = (l0 + t * (l1 - l0) + 16.0) / 116.0;
+    let fx = fy + (a0 + t * (a1 - a0)) / 500.0;
+    let fz = fy - (b0 + t * (b1 - b0)) / 200.0;
+    let inv = |f: f64| {
+        let delta = 6.0 / 29.0;
+        if f > delta {
+            f.powi(3)
+        } else {
+            3.0 * delta * delta * (f - 4.0 / 29.0)
+        }
+    };
+    let (x, y, z) = (0.95047 * inv(fx), inv(fy), 1.08883 * inv(fz));
+    let byte = |linear: f64| {
+        let srgb = if linear <= 0.0031308 {
+            12.92 * linear
+        } else {
+            1.055 * linear.powf(1.0 / 2.4) - 0.055
+        };
+        (255.0 * srgb.clamp(0.0, 1.0)).round() as u8
+    };
+    (
+        byte(3.2404542 * x - 1.5371385 * y - 0.4985314 * z),
+        byte(-0.9692660 * x + 1.8760108 * y + 0.0415560 * z),
+        byte(0.0556434 * x - 0.2040259 * y + 1.0572252 * z),
+    )
+}
+
 /// Fixed 8-colour fallback palette (the first 3 match ggplot2's defaults).
 /// Discrete colour scales default to [`HuePalette::default()`] instead —
 /// ggplot2's `hue_pal()`, spread over the number of levels (#408).
