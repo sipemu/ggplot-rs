@@ -157,52 +157,64 @@ impl StatSmooth {
             None => return DataFrame::new(),
         };
 
-        let pairs: Vec<(f64, f64)> = x_col
-            .iter()
-            .zip(y_col.iter())
-            .filter_map(|(x, y)| Some((x.as_f64()?, y.as_f64()?)))
-            .collect();
-
-        if pairs.len() < 2 {
+        let weights = data.column("weight");
+        let mut rows = Vec::new();
+        for (i, (x, y)) in x_col.iter().zip(y_col).enumerate() {
+            let (Some(x), Some(y)) = (x.as_f64(), y.as_f64()) else {
+                continue;
+            };
+            let weight = match weights {
+                None => 1.,
+                Some(w) => match w[i].as_f64() {
+                    Some(v) if v < 0. || v.is_infinite() => return DataFrame::new(),
+                    Some(v) if v.is_finite() => v,
+                    _ => continue,
+                },
+            };
+            rows.push((x, y, weight));
+        }
+        let n = rows.iter().filter(|row| row.2 > 0.).count() as f64;
+        if n < 2. {
             return DataFrame::new();
         }
-
-        let n = pairs.len() as f64;
-        let sum_x: f64 = pairs.iter().map(|(x, _)| x).sum();
-        let sum_y: f64 = pairs.iter().map(|(_, y)| y).sum();
-        let sum_xy: f64 = pairs.iter().map(|(x, y)| x * y).sum();
-        let sum_xx: f64 = pairs.iter().map(|(x, _)| x * x).sum();
-
-        let mean_x = sum_x / n;
-        let mean_y = sum_y / n;
-
-        let denom = sum_xx - sum_x * sum_x / n;
-        let (slope, intercept) = if denom.abs() < f64::EPSILON {
-            (0.0, mean_y)
+        let total: f64 = rows.iter().map(|r| r.2).sum();
+        let sum_x: f64 = rows.iter().map(|&(x, _, w)| w * x).sum();
+        let sum_y: f64 = rows.iter().map(|&(_, y, w)| w * y).sum();
+        let mean_x = sum_x / total;
+        let mean_y = sum_y / total;
+        let scatter: f64 = rows.iter().map(|&(x, _, w)| w * (x - mean_x).powi(2)).sum();
+        let covariance: f64 = rows
+            .iter()
+            .map(|&(x, y, w)| w * (x - mean_x) * (y - mean_y))
+            .sum();
+        let slope = if scatter > 0. {
+            covariance / scatter
         } else {
-            let m = (sum_xy - sum_x * sum_y / n) / denom;
-            let b = mean_y - m * mean_x;
-            (m, b)
+            0.
         };
+        let predict = |x| mean_y + slope * (x - mean_x);
 
         // Generate fitted values across x range
-        let x_min = pairs.iter().map(|(x, _)| *x).fold(f64::INFINITY, f64::min);
-        let x_max = pairs
+        let x_min = rows
             .iter()
-            .map(|(x, _)| *x)
+            .map(|(x, _, _)| *x)
+            .fold(f64::INFINITY, f64::min);
+        let x_max = rows
+            .iter()
+            .map(|(x, _, _)| *x)
             .fold(f64::NEG_INFINITY, f64::max);
 
         let step = (x_max - x_min) / (self.n_points - 1).max(1) as f64;
 
         // Compute standard error of prediction if requested
-        let se_values = if self.se && pairs.len() > 2 {
-            let residuals: Vec<f64> = pairs
+        let rank = if scatter > 0. { 2. } else { 1. };
+        let df = n - rank;
+        let se_values = if self.se && df > 0. {
+            let sse: f64 = rows
                 .iter()
-                .map(|(x, y)| y - (slope * x + intercept))
-                .collect();
-            let sse: f64 = residuals.iter().map(|r| r * r).sum();
-            let mse = sse / (n - 2.0);
-            Some((mse, sum_xx, mean_x, n))
+                .map(|&(x, y, w)| w * (y - predict(x)).powi(2))
+                .sum();
+            Some(sse / df)
         } else {
             None
         };
@@ -214,17 +226,18 @@ impl StatSmooth {
 
         for i in 0..self.n_points {
             let x = x_min + i as f64 * step;
-            let y = slope * x + intercept;
+            let y = predict(x);
             x_vals.push(Value::Float(x));
             y_vals.push(Value::Float(y));
 
-            if let Some((mse, sum_xx, mean_x, n)) = se_values {
-                let se_pred = (mse
-                    * (1.0 / n + (x - mean_x).powi(2) / (sum_xx - n * mean_x * mean_x)))
-                    .sqrt();
-                // 95% confidence interval for the mean response: R's
-                // qt(0.975, n − 2), not the large-sample normal 1.96.
-                let t_val = crate::stat::dist::qt(0.975, (n - 2.0).max(1.0));
+            if let Some(mse) = se_values {
+                let leverage = if scatter > 0. {
+                    (x - mean_x).powi(2) / scatter
+                } else {
+                    0.
+                };
+                let se_pred = (mse * (1. / total + leverage)).sqrt();
+                let t_val = crate::stat::dist::qt(0.975, df);
                 ymin_vals.push(Value::Float(y - t_val * se_pred));
                 ymax_vals.push(Value::Float(y + t_val * se_pred));
             }
