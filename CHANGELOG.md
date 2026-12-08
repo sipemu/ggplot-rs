@@ -5,6 +5,9 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+- The default shape scale uses ggplot2's six point shapes and leaves further levels blank (#581).
+
 ## [0.73.0] — 2026-12-04
 
 ### Added
