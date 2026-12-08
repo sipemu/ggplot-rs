@@ -67,6 +67,16 @@ pub trait Stat: Send + Sync {
     /// Transform data for a single group.
     fn compute_group(&self, data: &DataFrame, scales: &ScaleSet) -> DataFrame;
 
+    /// Compute a panel with the shared, transformed x range of a fixed facet axis.
+    fn compute_panel(
+        &self,
+        data: &DataFrame,
+        scales: &ScaleSet,
+        _x_range: Option<(f64, f64)>,
+    ) -> DataFrame {
+        self.compute_group(data, scales)
+    }
+
     /// Required aesthetics this stat needs.
     fn required_aes(&self) -> Vec<Aesthetic>;
 

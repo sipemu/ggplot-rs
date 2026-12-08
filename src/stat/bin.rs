@@ -56,19 +56,30 @@ impl Stat for StatBin {
     /// own `stat_bin` behaviour — then counted per `aes(fill=)`/`aes(color=)`
     /// group. Ungrouped input (the common case: no fill/color/group aes) is
     /// just one implicit group, so this is byte-identical to before #197.
-    fn compute_group(&self, data: &DataFrame, _scales: &ScaleSet) -> DataFrame {
+    fn compute_group(&self, data: &DataFrame, scales: &ScaleSet) -> DataFrame {
+        self.compute_panel(data, scales, None)
+    }
+    fn compute_panel(
+        &self,
+        data: &DataFrame,
+        _scales: &ScaleSet,
+        x_range: Option<(f64, f64)>,
+    ) -> DataFrame {
         let x_col = match data.column("x") {
             Some(c) => c,
             None => return DataFrame::new(),
         };
 
-        let values: Vec<f64> = x_col.iter().filter_map(|v| v.as_f64()).collect();
-        if values.is_empty() {
+        let Some((min, max)) = x_range.or_else(|| {
+            x_col
+                .iter()
+                .filter_map(Value::as_f64)
+                .filter(|x| x.is_finite())
+                .map(|x| (x, x))
+                .reduce(|(lo, hi), (x, _)| (lo.min(x), hi.max(x)))
+        }) else {
             return DataFrame::new();
-        }
-
-        let min = values.iter().cloned().fold(f64::INFINITY, f64::min);
-        let max = values.iter().cloned().fold(f64::NEG_INFINITY, f64::max);
+        };
 
         // Handle case where all values are the same
         let (min, max) = if (max - min).abs() < f64::EPSILON {
