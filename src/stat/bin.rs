@@ -136,7 +136,9 @@ impl Stat for StatBin {
         // alongside the renamed one, and carrying it forward here would
         // silently overwrite the real computed "y"/"count"/etc. with that
         // unrelated pre-stat column's value.
-        const OUTPUT_COLS: [&str; 6] = ["x", "y", "count", "density", "xmin", "xmax"];
+        const OUTPUT_COLS: [&str; 8] = [
+            "x", "y", "count", "density", "xmin", "xmax", "ncount", "ndensity",
+        ];
         let carry: Vec<String> = data
             .column_names()
             .into_iter()
@@ -147,6 +149,7 @@ impl Stat for StatBin {
         let mut x_vals = Vec::new();
         let mut y_vals = Vec::new();
         let mut density_vals = Vec::new();
+        let mut normalized = Vec::new();
         let mut xmin_vals = Vec::new();
         let mut xmax_vals = Vec::new();
         let mut carried: Vec<Vec<Value>> = vec![Vec::new(); carry.len()];
@@ -156,6 +159,10 @@ impl Stat for StatBin {
         for key in &order {
             let group_counts = &counts[key];
             let total = group_counts.iter().sum::<usize>() as f64;
+            let peak = group_counts
+                .iter()
+                .map(|&n| (n as f64).abs())
+                .fold(0., f64::max);
             let first = first_row[key];
             for (i, &count) in group_counts.iter().enumerate() {
                 let bin_min = origin + i as f64 * bin_width;
@@ -167,6 +174,7 @@ impl Stat for StatBin {
                 } else {
                     0.0
                 }));
+                normalized.push(Value::Float(count as f64 / peak));
                 xmin_vals.push(Value::Float(bin_min));
                 xmax_vals.push(Value::Float(bin_max));
                 for (c, name) in carry.iter().enumerate() {
@@ -184,6 +192,9 @@ impl Stat for StatBin {
         result.add_column("density".to_string(), density_vals);
         result.add_column("xmin".to_string(), xmin_vals);
         result.add_column("xmax".to_string(), xmax_vals);
+        // Equal-width bins give count and density the same normalized values.
+        result.add_column("ncount".into(), normalized.clone());
+        result.add_column("ndensity".into(), normalized);
         for (name, vals) in carry.into_iter().zip(carried) {
             result.add_column(name, vals);
         }
@@ -251,7 +262,7 @@ mod tests {
         .compute_group(&data, &ScaleSet::new());
         assert_eq!(
             out.column_names(),
-            vec!["x", "y", "count", "density", "xmin", "xmax"]
+            vec!["x", "y", "count", "density", "xmin", "xmax", "ncount", "ndensity"]
         );
         let y: Vec<f64> = out
             .column("y")
