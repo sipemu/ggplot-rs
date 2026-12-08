@@ -5,6 +5,9 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+- Continuous point sizes and their legend keys use ggplot2's square-root area palette (#577).
+
 ## [0.73.0] — 2026-12-04
 
 ### Added

@@ -336,7 +336,8 @@ fn expected() -> Vec<(&'static str, u64)> {
         // default theme's `legend_text.color` is pure black, not that old
         // grey, so this plot's unmapped swatch colour changes too. See
         // CHANGELOG [Unreleased].
-        ("size", 0x7fa0b2886f5a1354),
+        // #577: point and legend radii follow the continuous area palette.
+        ("size", 0x9b3f4c96465de8e5),
         ("wide_axis", 0xb365bb47977d72f3),
         ("big_legend", 0x65411fa1f52d47db), // #408 hue_pal default palette
     ]
