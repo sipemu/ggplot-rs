@@ -431,6 +431,8 @@ pub struct PositionScaleSpec {
     pub date_breaks: Option<String>,
     /// A date axis's label format, strftime style: `"%b %d"` (`date_labels`).
     pub date_labels: Option<String>,
+    /// IANA time zone for a datetime axis.
+    pub timezone: Option<String>,
     /// Binned position scale (`scale_x_binned(n.breaks)`, #408).
     pub binned: Option<usize>,
     /// Log10 minor ticks (`guide_axis_logticks()`, #409; with `trans: "log10"`).
@@ -915,14 +917,14 @@ pub fn build_plot_with_data(
     let dates = |aes: &str| mapped(aes).is_some_and(|c| *is_date.get(&c).unwrap_or(&false));
     if let Some(s) = &spec.scales.x {
         plot = if dates("x") {
-            plot.scale_x_datetime(date_scale(s, Aesthetic::X))
+            plot.scale_x_datetime(date_scale(s, Aesthetic::X)?)
         } else {
             plot.scale_x_continuous(position_scale(s).map_err(|e| format!("scales.x: {e}"))?)
         };
     }
     if let Some(s) = &spec.scales.y {
         plot = if dates("y") {
-            plot.scale_y_datetime(date_scale(s, Aesthetic::Y))
+            plot.scale_y_datetime(date_scale(s, Aesthetic::Y)?)
         } else {
             plot.scale_y_continuous(position_scale(s).map_err(|e| format!("scales.y: {e}"))?)
         };
@@ -1195,7 +1197,10 @@ fn date_columns(data: &[(String, Vec<Value>)]) -> HashMap<String, bool> {
 
 /// A date column's axis (#494): `n_breaks`, `date_breaks`, `date_labels` and
 /// `name` apply; `time` keeps the dates (a date is not a time of day).
-fn date_scale(s: &PositionScaleSpec, aes: Aesthetic) -> crate::scale::datetime::ScaleDateTime {
+fn date_scale(
+    s: &PositionScaleSpec,
+    aes: Aesthetic,
+) -> Result<crate::scale::datetime::ScaleDateTime, String> {
     let mut sc = crate::scale::datetime::ScaleDateTime::new().for_aesthetic(aes);
     if let Some(n) = s.n_breaks {
         sc = sc.with_n_breaks(n);
@@ -1209,7 +1214,12 @@ fn date_scale(s: &PositionScaleSpec, aes: Aesthetic) -> crate::scale::datetime::
     if let Some(n) = &s.name {
         sc = sc.with_name(n);
     }
-    sc
+    if let Some(tz) = &s.timezone {
+        sc = sc
+            .with_timezone(tz)
+            .map_err(|_| format!("unknown datetime timezone: {tz}"))?;
+    }
+    Ok(sc)
 }
 
 fn string_columns(data: &[(String, Vec<Value>)]) -> HashMap<String, bool> {
