@@ -23,6 +23,7 @@ exclude = [".claude/"]
 members = [".", "crates/ggplot-rs-wasm"]
 
 [dependencies]
+nalgebra = { version = "0.33", default-features = false, features = ["std"] }
 # Use plotters' `ab_glyph` text backend instead of the default `ttf` (font-kit),
 # so rendering needs no system fonts / fontconfig — we register a bundled font at
 # render time. This is the default set minus `ttf`, plus `ab_glyph`.

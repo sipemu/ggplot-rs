@@ -1652,6 +1652,7 @@ dependencies = [
  "image",
  "indexmap",
  "krilla",
+ "nalgebra",
  "plotters",
  "polars",
  "proptest",
