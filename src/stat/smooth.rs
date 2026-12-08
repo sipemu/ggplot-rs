@@ -178,21 +178,26 @@ impl StatSmooth {
             return DataFrame::new();
         }
         let total: f64 = rows.iter().map(|r| r.2).sum();
-        let sum_x: f64 = rows.iter().map(|&(x, _, w)| w * x).sum();
+        // Center mapped weights' x values before taking moments (e.g. epoch seconds).
+        // With ordinary row counts retain the established OLS arithmetic and SVG output.
+        let origin = if weights.is_some() { rows[0].0 } else { 0. };
+        let sum_x: f64 = rows.iter().map(|&(x, _, w)| w * (x - origin)).sum();
         let sum_y: f64 = rows.iter().map(|&(_, y, w)| w * y).sum();
+        let sum_xx: f64 = rows
+            .iter()
+            .map(|&(x, _, w)| w * (x - origin) * (x - origin))
+            .sum();
+        let sum_xy: f64 = rows.iter().map(|&(x, y, w)| w * (x - origin) * y).sum();
         let mean_x = sum_x / total;
         let mean_y = sum_y / total;
-        let scatter: f64 = rows.iter().map(|&(x, _, w)| w * (x - mean_x).powi(2)).sum();
-        let covariance: f64 = rows
-            .iter()
-            .map(|&(x, y, w)| w * (x - mean_x) * (y - mean_y))
-            .sum();
+        let scatter = sum_xx - sum_x * sum_x / total;
         let slope = if scatter > 0. {
-            covariance / scatter
+            (sum_xy - sum_x * sum_y / total) / scatter
         } else {
             0.
         };
-        let predict = |x| mean_y + slope * (x - mean_x);
+        let intercept = mean_y - slope * mean_x;
+        let predict = |x| slope * (x - origin) + intercept;
 
         // Generate fitted values across x range
         let x_min = rows
@@ -232,7 +237,7 @@ impl StatSmooth {
 
             if let Some(mse) = se_values {
                 let leverage = if scatter > 0. {
-                    (x - mean_x).powi(2) / scatter
+                    (x - origin - mean_x).powi(2) / (sum_xx - total * mean_x * mean_x)
                 } else {
                     0.
                 };
