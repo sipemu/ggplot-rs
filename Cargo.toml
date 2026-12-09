@@ -23,6 +23,8 @@ exclude = [".claude/"]
 members = [".", "crates/ggplot-rs-wasm"]
 
 [dependencies]
+chrono = { version = "0.4", default-features = false, features = ["alloc"] }
+chrono-tz = "0.10"
 # Use plotters' `ab_glyph` text backend instead of the default `ttf` (font-kit),
 # so rendering needs no system fonts / fontconfig — we register a bundled font at
 # render time. This is the default set minus `ttf`, plus `ab_glyph`.

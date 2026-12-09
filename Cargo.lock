@@ -1645,6 +1645,8 @@ dependencies = [
  "anofox-regression",
  "anofox-statistics",
  "arrow 59.3.1",
+ "chrono",
+ "chrono-tz",
  "clap",
  "criterion",
  "duckdb",
