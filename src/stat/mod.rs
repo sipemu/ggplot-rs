@@ -70,6 +70,16 @@ pub trait Stat: Send + Sync {
     /// Set layer-wide parameters after the aesthetic and facet groups are known.
     fn setup_group_size(&mut self, _largest_group: usize) {}
 
+    /// Compute a panel with the shared, transformed x range of a fixed facet axis.
+    fn compute_panel(
+        &self,
+        data: &DataFrame,
+        scales: &ScaleSet,
+        _x_range: Option<(f64, f64)>,
+    ) -> DataFrame {
+        self.compute_group(data, scales)
+    }
+
     /// Required aesthetics this stat needs.
     fn required_aes(&self) -> Vec<Aesthetic>;
 
