@@ -52,7 +52,18 @@ impl Stat for StatCount {
         result.add_column("x".to_string(), x_values);
         result.add_column("y".to_string(), y_values.clone());
         // Expose the count under its ggplot stat name for after_stat expressions.
+        let total: f64 = y_values
+            .iter()
+            .filter_map(Value::as_f64)
+            .map(f64::abs)
+            .sum();
+        let prop = y_values
+            .iter()
+            .filter_map(Value::as_f64)
+            .map(|count| Value::Float(count / total))
+            .collect();
         result.add_column("count".to_string(), y_values);
+        result.add_column("prop".into(), prop);
 
         // Carry over group columns
         if data.has_column("fill") {
