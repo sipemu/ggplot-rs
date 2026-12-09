@@ -1215,9 +1215,16 @@ fn date_scale(
         sc = sc.with_name(n);
     }
     if let Some(tz) = &s.timezone {
-        sc = sc
-            .with_timezone(tz)
-            .map_err(|_| format!("unknown datetime timezone: {tz}"))?;
+        #[cfg(feature = "timezone")]
+        {
+            sc = sc
+                .with_timezone(tz)
+                .map_err(|_| format!("unknown datetime timezone: {tz}"))?;
+        }
+        #[cfg(not(feature = "timezone"))]
+        return Err(format!(
+            "datetime timezone '{tz}' needs ggplot-rs built with the `timezone` feature"
+        ));
     }
     Ok(sc)
 }

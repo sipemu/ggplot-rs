@@ -1,3 +1,4 @@
+#![cfg(feature = "timezone")]
 use ggplot_rs::prelude::*;
 use ggplot_rs::scale::Scale;
 #[test]

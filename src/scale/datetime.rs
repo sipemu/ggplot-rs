@@ -1,5 +1,5 @@
+#[cfg(feature = "timezone")]
 use chrono::{Offset, TimeZone};
-use chrono_tz::Tz;
 
 use crate::aes::Aesthetic;
 use crate::data::Value;
@@ -26,7 +26,9 @@ pub struct ScaleDateTime {
     expand: (f64, f64),
     date_breaks: Option<DateBreak>,
     date_labels: Option<String>,
-    timezone: Tz,
+    /// IANA zone for labels and calendar breaks (`timezone` feature).
+    #[cfg(feature = "timezone")]
+    timezone: chrono_tz::Tz,
     /// About this many breaks (an automatic step), else about five.
     n_breaks: Option<usize>,
     /// Locale for month/weekday names and default date formats.
@@ -138,7 +140,8 @@ fn format_civil_time(
     secs: f64,
     fmt: &str,
     locale: Option<&crate::locale::Locale>,
-    instant: Option<&chrono::DateTime<Tz>>,
+    // The `%z` offset and `%Z` abbreviation; `None` means UTC.
+    zone: Option<&(String, String)>,
 ) -> String {
     let p = civil_from_secs(secs as i64);
     let mi = (p.month.clamp(1, 12) - 1) as usize;
@@ -168,16 +171,8 @@ fn format_civil_time(
             Some('H') => out.push_str(&format!("{:02}", p.hour)),
             Some('M') => out.push_str(&format!("{:02}", p.minute)),
             Some('S') => out.push_str(&format!("{:02}", p.second)),
-            Some('z') => out.push_str(
-                &instant
-                    .map(|t| t.format("%z").to_string())
-                    .unwrap_or_else(|| "+0000".into()),
-            ),
-            Some('Z') => out.push_str(
-                &instant
-                    .map(|t| t.format("%Z").to_string())
-                    .unwrap_or_else(|| "UTC".into()),
-            ),
+            Some('z') => out.push_str(zone.map_or("+0000", |z| z.0.as_str())),
+            Some('Z') => out.push_str(zone.map_or("UTC", |z| z.1.as_str())),
             Some('%') => out.push('%'),
             // glibc's "no padding" flag: %-d, %-m.
             Some('-') if matches!(chars.peek(), Some('d' | 'm')) => match chars.next() {
@@ -228,6 +223,7 @@ impl ScaleDateTime {
             expand: (0.05, 0.0),
             date_breaks: None,
             date_labels: None,
+            #[cfg(feature = "timezone")]
             timezone: chrono_tz::UTC,
             n_breaks: None,
             locale: None,
@@ -275,24 +271,54 @@ impl ScaleDateTime {
         self
     }
 
-    /// Select an IANA time zone for axis labels and calendar breaks.
+    /// Select an IANA time zone (e.g. `"America/New_York"`) for axis labels
+    /// and calendar breaks, as ggplot2's `scale_x_datetime(timezone = )`.
+    /// Needs the `timezone` feature.
+    #[cfg(feature = "timezone")]
     pub fn with_timezone(mut self, name: &str) -> Result<Self, chrono_tz::ParseError> {
         self.timezone = name.parse()?;
         Ok(self)
     }
 
-    fn instant(&self, secs: f64) -> Option<chrono::DateTime<Tz>> {
+    #[cfg(feature = "timezone")]
+    fn instant(&self, secs: f64) -> Option<chrono::DateTime<chrono_tz::Tz>> {
         self.timezone.timestamp_opt(secs.floor() as i64, 0).single()
     }
 
+    /// The `%z` / `%Z` strings at `secs` (`None` = UTC).
+    #[cfg(feature = "timezone")]
+    fn zone(&self, secs: f64) -> Option<(String, String)> {
+        self.instant(secs)
+            .map(|t| (t.format("%z").to_string(), t.format("%Z").to_string()))
+    }
+    #[cfg(not(feature = "timezone"))]
+    fn zone(&self, _secs: f64) -> Option<(String, String)> {
+        None
+    }
+
+    #[cfg(feature = "timezone")]
+    fn is_utc(&self) -> bool {
+        self.timezone == chrono_tz::UTC
+    }
+    #[cfg(not(feature = "timezone"))]
+    fn is_utc(&self) -> bool {
+        true
+    }
+
+    #[cfg(feature = "timezone")]
     fn local_seconds(&self, secs: f64) -> f64 {
         let offset = self
             .instant(secs)
             .map_or(0, |t| t.offset().fix().local_minus_utc());
         secs + f64::from(offset)
     }
+    #[cfg(not(feature = "timezone"))]
+    fn local_seconds(&self, secs: f64) -> f64 {
+        secs
+    }
 
     // Convert a local calendar boundary to an instant. Some zones skip midnight.
+    #[cfg(feature = "timezone")]
     fn calendar_instant(&self, wall: i64) -> f64 {
         let Some(start) = chrono::DateTime::from_timestamp(wall, 0) else {
             return wall as f64;
@@ -304,12 +330,16 @@ impl ScaleDateTime {
             .or_else(|| chrono_tz::GapInfo::new(&local, &self.timezone)?.end)
             .map_or(wall as f64, |t| t.timestamp() as f64)
     }
+    #[cfg(not(feature = "timezone"))]
+    fn calendar_instant(&self, wall: i64) -> f64 {
+        wall as f64
+    }
 
     fn label(&self, secs: f64, step: f64) -> String {
-        let instant = self.instant(secs);
+        let zone = self.zone(secs);
         let secs = self.local_seconds(secs);
         match (&self.date_labels, &self.locale) {
-            (Some(fmt), loc) => format_civil_time(secs, fmt, loc.as_ref(), instant.as_ref()),
+            (Some(fmt), loc) => format_civil_time(secs, fmt, loc.as_ref(), zone.as_ref()),
             (None, Some(loc)) => loc.format_datetime(secs as i64),
             (None, None) => Self::format_datetime(secs, step),
         }
@@ -604,7 +634,7 @@ impl Scale for ScaleDateTime {
             return breaks;
         }
 
-        if self.timezone != chrono_tz::UTC && step >= DAY {
+        if !self.is_utc() && step >= DAY {
             let start = (self.local_seconds(emin) / step).ceil() * step;
             return super::util::stepped_breaks(start, self.local_seconds(emax), step)
                 .into_iter()
