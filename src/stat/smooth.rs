@@ -8,8 +8,10 @@ use super::Stat;
 #[derive(Clone, Debug, Default)]
 #[non_exhaustive]
 pub enum SmoothMethod {
-    /// Linear regression (y = mx + b).
+    /// Select LOESS below 1,000 rows in the largest group, otherwise GAM.
     #[default]
+    Auto,
+    /// Linear regression (y = mx + b).
     Lm,
     /// LOESS with configurable span.
     Loess { span: f64 },
@@ -112,14 +114,35 @@ impl Default for StatSmooth {
         StatSmooth {
             n_points: 80,
             se: true,
-            method: SmoothMethod::Lm,
+            method: SmoothMethod::Auto,
+        }
+    }
+}
+
+impl StatSmooth {
+    fn auto_method(largest_group: usize) -> SmoothMethod {
+        if largest_group < 1000 {
+            SmoothMethod::Loess { span: 0.75 }
+        } else {
+            SmoothMethod::Gam
         }
     }
 }
 
 impl Stat for StatSmooth {
+    fn setup_group_size(&mut self, largest_group: usize) {
+        if matches!(self.method, SmoothMethod::Auto) {
+            self.method = Self::auto_method(largest_group);
+        }
+    }
+
     fn compute_group(&self, data: &DataFrame, scales: &ScaleSet) -> DataFrame {
         match &self.method {
+            SmoothMethod::Auto => Self {
+                method: Self::auto_method(data.nrows()),
+                ..*self
+            }
+            .compute_group(data, scales),
             SmoothMethod::Lm => self.compute_lm(data),
             SmoothMethod::Loess { span } => {
                 let loess = super::loess::StatLoess {

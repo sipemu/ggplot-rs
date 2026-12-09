@@ -39,7 +39,7 @@ impl Default for GeomSmooth {
             alpha: 0.4,
             se: true,
             n_points: 80,
-            method: SmoothMethod::Lm,
+            method: SmoothMethod::Auto,
         }
     }
 }
