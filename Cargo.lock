@@ -1639,7 +1639,7 @@ dependencies = [
 
 [[package]]
 name = "ggplot-rs"
-version = "0.73.0"
+version = "0.74.0"
 dependencies = [
  "ab_glyph",
  "anofox-regression",
@@ -1665,7 +1665,7 @@ dependencies = [
 
 [[package]]
 name = "ggplot-rs-wasm"
-version = "0.73.0"
+version = "0.74.0"
 dependencies = [
  "ggplot-rs",
  "js-sys",

@@ -5,6 +5,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.74.0] — 2026-12-09
+
 ggplot2 4.0.3 parity fixes contributed by @fu050409 (#575–#581, #589–#595).
 
 ### Added
