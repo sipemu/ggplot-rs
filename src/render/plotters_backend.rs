@@ -766,6 +766,10 @@ impl<'a, DB: DrawingBackend> DrawBackend for PlottersAdapter<'a, DB> {
         let r = radius as i32;
 
         match style.shape {
+            PointShape::Blank => Ok(()),
+            PointShape::Asterisk | PointShape::SquareCross => {
+                super::backend::draw_point_strokes(self, center, radius, style)
+            }
             PointShape::Circle => self.draw_circle(center, radius, style),
             PointShape::Square => {
                 let tl = (cx - r, cy - r);

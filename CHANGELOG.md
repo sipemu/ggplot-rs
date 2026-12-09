@@ -10,6 +10,8 @@ All notable changes to this project are documented here. The format follows
   `stat_count()`. Previously it always counted rows.
 ### Changed
 - Continuous point sizes and their legend keys use ggplot2's square-root area palette (#577).
+### Changed
+- The default shape scale uses ggplot2's six point shapes and leaves further levels blank (#581).
 
 ## [0.73.0] — 2026-12-04
 
