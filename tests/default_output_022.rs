@@ -283,7 +283,7 @@ fn big_legend_data() -> Cols {
     ]
 }
 
-/// `geom_smooth`'s CI ribbon uses the Student-t quantile. Until #414 a build
+/// The explicit LM snapshot keeps covering the original linear fit. Its CI ribbon uses the Student-t quantile. Until #414 a build
 /// without the `regression` feature fell back to the normal 1.96 (hash
 /// `0xf2498f530195746b`), which is why this used to differ by feature; the
 /// self-contained `qt` now matches the `regression` (statrs) value, so every
@@ -319,7 +319,7 @@ fn expected() -> Vec<(&'static str, u64)> {
         ("step", 0x05f1f88bfa8167ba),
         ("density", 0x6151871d8447f69b),
         ("tile", 0x2ba85ca649e4cd77),
-        ("smooth", SMOOTH_HASH),
+        ("smooth_lm", SMOOTH_HASH),
         ("polar", 0x3ccd0ab2ddb8c822), // #411 polar guides (rings / spokes / labels)
         ("facet", 0x8252f4b60364bbf7),
         ("facet_stack", 0x9c02f91178d6f7d5), // #408 hue_pal default palette
@@ -336,7 +336,8 @@ fn expected() -> Vec<(&'static str, u64)> {
         // default theme's `legend_text.color` is pure black, not that old
         // grey, so this plot's unmapped swatch colour changes too. See
         // CHANGELOG [Unreleased].
-        ("size", 0x7fa0b2886f5a1354),
+        // #577: point and legend radii follow the continuous area palette.
+        ("size", 0x9b3f4c96465de8e5),
         ("wide_axis", 0xb365bb47977d72f3),
         ("big_legend", 0x65411fa1f52d47db), // #408 hue_pal default palette
     ]
@@ -478,15 +479,18 @@ fn default_output_is_byte_identical_to_v0_21_0() {
             ),
         ),
         (
-            "smooth",
+            "smooth_lm",
             hash_svg(
                 GGPlot::new(xy_grouped())
                     .aes(Aes::new().x("x").y("y"))
                     .geom_point()
-                    .geom_smooth(),
+                    .geom_smooth_with(GeomSmooth {
+                        method: SmoothMethod::Lm,
+                        ..Default::default()
+                    }),
                 480,
                 320,
-                "smooth",
+                "smooth_lm",
             ),
         ),
         (

@@ -80,6 +80,12 @@ jobs:
           cargo test --no-default-features --features spec --lib spec::
           cargo test --no-default-features --features spec --test skills
 
+      # Named IANA time zones on datetime scales (chrono + chrono-tz, opt-in).
+      - name: Clippy + tests (timezone)
+        run: |
+          cargo clippy --no-default-features --features timezone,spec --lib --tests -- -D warnings
+          cargo test --no-default-features --features timezone,spec --lib scale::datetime --test datetime_timezone
+
       - name: Clippy (tiles)
         run: cargo clippy --no-default-features --features tiles,canvas --lib --tests -- -D warnings
 

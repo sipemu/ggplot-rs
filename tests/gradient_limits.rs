@@ -90,6 +90,18 @@ fn oob_squish_clamps_to_the_nearest_limit() {
 }
 
 #[test]
+fn gradient2_uses_the_same_extent_on_both_sides() {
+    let s = ScaleColorGradient2::new(Aesthetic::Fill).with_limits(-1.0, 10.0);
+    let symmetric = s.clone().with_limits(-10.0, 10.0);
+    assert_eq!(s.map_to_color(&c(-1.0)), symmetric.map_to_color(&c(-1.0)));
+    assert_ne!(s.map_to_color(&c(-1.0)), s.map_to_color(&c(10.0)));
+    assert_eq!(
+        s.with_limits(3.0, 3.0).map_to_color(&c(3.0)),
+        Some((255, 255, 255))
+    );
+}
+
+#[test]
 fn gradient2_respects_limits_and_oob_around_the_midpoint() {
     let s = ScaleColorGradient2::new(Aesthetic::Fill)
         .with_colors(
@@ -230,4 +242,11 @@ fn frame(cols: Vec<(&str, Vec<Value>)>) -> Vec<(String, Vec<Value>)> {
 }
 fn floats(v: &[f64]) -> Vec<Value> {
     v.iter().map(|&f| Value::Float(f)).collect()
+}
+
+#[test]
+fn gradient2_interpolates_in_lab() {
+    let s = ScaleColorGradient2::new(Aesthetic::Fill).with_limits(-10.0, 10.0);
+    assert_eq!(s.map_to_color(&c(5.0)), Some((255, 158, 129)));
+    assert_eq!(s.map_to_color(&c(-5.0)), Some((179, 139, 255)));
 }

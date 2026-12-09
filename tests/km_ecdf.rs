@@ -267,7 +267,8 @@ fn native_svg_draws_every_point_shape() {
         .geom_point()
         .render_svg_native_with_size(300, 200)
         .unwrap();
-    // circle, triangle, square, diamond, ×, + — each one mark with data-x.
+    // ggplot2's six default shapes (#581): circle, triangle, square, +,
+    // boxed × and asterisk — each one mark with data-x.
     let marks = svg.matches("data-x=").count();
     assert_eq!(marks, 6);
     let with_x = |tag: &str| {
@@ -277,6 +278,6 @@ fn native_svg_draws_every_point_shape() {
             .count()
     };
     assert_eq!(with_x("circle"), 1);
-    assert_eq!(with_x("polygon"), 3, "triangle, square, diamond");
-    assert_eq!(with_x("path"), 2, "cross and plus");
+    assert_eq!(with_x("polygon"), 2, "triangle, square");
+    assert_eq!(with_x("path"), 3, "plus, boxed cross, asterisk");
 }

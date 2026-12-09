@@ -236,6 +236,13 @@ impl Scale for ScaleColorGradient2 {
             return Some(self.na_value);
         };
 
+        if lo == hi {
+            return Some((self.mid.r, self.mid.g, self.mid.b));
+        }
+        // scales::rescale_mid uses a symmetric domain around the midpoint.
+        let extent = (self.midpoint - lo).abs().max((hi - self.midpoint).abs());
+        let (lo, hi) = (self.midpoint - extent, self.midpoint + extent);
+
         // Map relative to midpoint
         let c = if f <= self.midpoint {
             let range = self.midpoint - lo;
@@ -244,7 +251,7 @@ impl Scale for ScaleColorGradient2 {
             } else {
                 (f - lo) / range
             };
-            self.low.lerp(&self.mid, t.clamp(0.0, 1.0))
+            super::color::lerp_lab(self.low, self.mid, t.clamp(0.0, 1.0))
         } else {
             let range = hi - self.midpoint;
             let t = if range.abs() < f64::EPSILON {
@@ -252,10 +259,10 @@ impl Scale for ScaleColorGradient2 {
             } else {
                 (f - self.midpoint) / range
             };
-            self.mid.lerp(&self.high, t.clamp(0.0, 1.0))
+            super::color::lerp_lab(self.mid, self.high, t.clamp(0.0, 1.0))
         };
 
-        Some((c.r, c.g, c.b))
+        Some(c)
     }
 
     fn domain(&self) -> Option<(f64, f64)> {

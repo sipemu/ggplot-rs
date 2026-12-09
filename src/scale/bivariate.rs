@@ -287,34 +287,7 @@ mod tests {
         }
     }
 
-    /// sRGB → CIE Lab, for the ΔE (CIE76) check below. Standard D65
-    /// conversion (sRGB → linear → XYZ → Lab).
-    fn srgb_to_lab((r, g, b): (u8, u8, u8)) -> (f64, f64, f64) {
-        let to_linear = |c: u8| {
-            let c = c as f64 / 255.0;
-            if c <= 0.04045 {
-                c / 12.92
-            } else {
-                ((c + 0.055) / 1.055).powf(2.4)
-            }
-        };
-        let (rl, gl, bl) = (to_linear(r), to_linear(g), to_linear(b));
-        // sRGB -> XYZ (D65)
-        let x = rl * 0.4124564 + gl * 0.3575761 + bl * 0.1804375;
-        let y = rl * 0.2126729 + gl * 0.7151522 + bl * 0.0721750;
-        let z = rl * 0.0193339 + gl * 0.1191920 + bl * 0.9503041;
-        // D65 white point
-        let (xn, yn, zn) = (0.95047, 1.0, 1.08883);
-        let f = |t: f64| {
-            if t > (6.0f64 / 29.0).powi(3) {
-                t.cbrt()
-            } else {
-                t / (3.0 * (6.0f64 / 29.0).powi(2)) + 4.0 / 29.0
-            }
-        };
-        let (fx, fy, fz) = (f(x / xn), f(y / yn), f(z / zn));
-        (116.0 * fy - 16.0, 500.0 * (fx - fy), 200.0 * (fy - fz))
-    }
+    use super::super::color::srgb_to_lab;
 
     /// CIE76 ΔE: Euclidean distance in Lab space.
     fn delta_e(a: (u8, u8, u8), b: (u8, u8, u8)) -> f64 {

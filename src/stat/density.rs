@@ -17,7 +17,13 @@ impl Default for StatDensity {
 
 impl StatDensity {
     /// One group's density on `n_points` points over `[lo, hi]`.
-    fn estimate(&self, values: &[f64], lo: f64, hi: f64) -> (Vec<f64>, Vec<f64>) {
+    fn estimate(
+        &self,
+        values: &[f64],
+        weights: Option<&[f64]>,
+        lo: f64,
+        hi: f64,
+    ) -> (Vec<f64>, Vec<f64>) {
         // R's bw.nrd0 (positive even for zero-spread data).
         let bandwidth = super::bw_nrd0(values);
         let step = (hi - lo) / (self.n_points - 1) as f64;
@@ -25,11 +31,11 @@ impl StatDensity {
         // a truncated kernel table for large ones (O(n + n_points × window)),
         // within ~2e-5 of the peak.
         let dens = if values.len() >= BINNED_MIN_N {
-            binned_kde(values, bandwidth, lo, step, self.n_points)
+            binned_kde(values, weights, bandwidth, lo, step, self.n_points)
         } else {
             None
         }
-        .unwrap_or_else(|| exact_kde(values, bandwidth, lo, step, self.n_points));
+        .unwrap_or_else(|| exact_kde(values, weights, bandwidth, lo, step, self.n_points));
         let xs = (0..self.n_points).map(|i| lo + i as f64 * step).collect();
         (xs, dens)
     }
@@ -87,11 +93,27 @@ impl Stat for StatDensity {
         let mut result = DataFrame::new();
         for key in &order {
             let idx = &rows[key];
-            let values: Vec<f64> = idx.iter().filter_map(|&i| x_col[i].as_f64()).collect();
-            if values.len() < 2 {
+            let mut values = Vec::with_capacity(idx.len());
+            let input_weights = data.column("weight");
+            let mut weights = Vec::new();
+            for &i in idx {
+                let Some(x) = x_col[i].as_f64() else { continue };
+                if let Some(input) = input_weights {
+                    let Some(w) = input[i].as_f64().filter(|w| !w.is_nan()) else {
+                        continue;
+                    };
+                    weights.push(w);
+                }
+                values.push(x);
+            }
+            if values.len() < 2
+                || weights.iter().any(|&w| w < 0. || !w.is_finite())
+                || (input_weights.is_some() && weights.iter().sum::<f64>() == 0.)
+            {
                 continue;
             }
-            let (xs, dens) = self.estimate(&values, lo, hi);
+            let (xs, dens) =
+                self.estimate(&values, input_weights.map(|_| weights.as_slice()), lo, hi);
             let mut part = DataFrame::new();
             part.add_column("x".to_string(), xs.into_iter().map(Value::Float).collect());
             part.add_column(
@@ -132,16 +154,24 @@ impl Stat for StatDensity {
 const BINNED_MIN_N: usize = 2048;
 
 /// Exact Gaussian KDE evaluated on the grid `x_min + i·step`.
-fn exact_kde(values: &[f64], bw: f64, x_min: f64, step: f64, n_points: usize) -> Vec<f64> {
-    let n = values.len() as f64;
+fn exact_kde(
+    values: &[f64],
+    weights: Option<&[f64]>,
+    bw: f64,
+    x_min: f64,
+    step: f64,
+    n_points: usize,
+) -> Vec<f64> {
+    let mass = weights.map_or(values.len() as f64, |w| w.iter().sum());
     (0..n_points)
         .map(|i| {
             let x = x_min + i as f64 * step;
             values
                 .iter()
-                .map(|xi| gaussian_kernel((x - xi) / bw))
+                .enumerate()
+                .map(|(j, xi)| weights.map_or(1., |w| w[j]) * gaussian_kernel((x - xi) / bw))
                 .sum::<f64>()
-                / (n * bw)
+                / (mass * bw)
         })
         .collect()
 }
@@ -151,7 +181,14 @@ fn exact_kde(values: &[f64], bw: f64, x_min: f64, step: f64, n_points: usize) ->
 /// convolve with a kernel table truncated at ±8 bandwidths. Returns `None` when
 /// the inputs aren't suitable (non-finite data/bandwidth, or a fine grid that
 /// would be unreasonably large) so the caller falls back to the exact sum.
-fn binned_kde(values: &[f64], bw: f64, x_min: f64, step: f64, n_points: usize) -> Option<Vec<f64>> {
+fn binned_kde(
+    values: &[f64],
+    weights: Option<&[f64]>,
+    bw: f64,
+    x_min: f64,
+    step: f64,
+    n_points: usize,
+) -> Option<Vec<f64>> {
     const MAX_FINE: usize = 1 << 20;
     if !(bw.is_finite() && bw > 0.0 && step.is_finite() && step > 0.0 && n_points >= 2) {
         return None;
@@ -168,15 +205,16 @@ fn binned_kde(values: &[f64], bw: f64, x_min: f64, step: f64, n_points: usize) -
     let (r, m) = (r as usize, m as usize);
     let delta = step / r as f64;
 
-    // Linear binning: split each point's unit mass between its two neighbours.
+    // Linear binning: split each point's mass between its two neighbours.
     let mut w = vec![0.0f64; m];
-    for &x in values {
+    for (i, &x) in values.iter().enumerate() {
+        let mass = weights.map_or(1., |w| w[i]);
         let pos = ((x - x_min) / delta).clamp(0.0, (m - 1) as f64);
         let j = (pos.floor() as usize).min(m - 1);
         let f = pos - j as f64;
-        w[j] += 1.0 - f;
+        w[j] += mass * (1.0 - f);
         if f > 0.0 && j + 1 < m {
-            w[j + 1] += f;
+            w[j + 1] += mass * f;
         }
     }
 
@@ -186,7 +224,7 @@ fn binned_kde(values: &[f64], bw: f64, x_min: f64, step: f64, n_points: usize) -
         .map(|o| gaussian_kernel(o as f64 * delta / bw))
         .collect();
 
-    let norm = values.len() as f64 * bw;
+    let norm = weights.map_or(values.len() as f64, |w| w.iter().sum()) * bw;
     Some(
         (0..n_points)
             .map(|i| {
@@ -253,8 +291,8 @@ mod tests {
         for n in [2048, 5000, 20_000] {
             let v = sample(n);
             let (bw, lo, step) = setup(&v);
-            let exact = exact_kde(&v, bw, lo, step, 512);
-            let binned = binned_kde(&v, bw, lo, step, 512).expect("binned path");
+            let exact = exact_kde(&v, None, bw, lo, step, 512);
+            let binned = binned_kde(&v, None, bw, lo, step, 512).expect("binned path");
             let peak = exact.iter().cloned().fold(0.0, f64::max);
             let max_err = exact
                 .iter()
@@ -286,7 +324,7 @@ mod tests {
         let bw = crate::stat::bw_nrd0(&v);
         let lo = v.iter().cloned().fold(f64::INFINITY, f64::min);
         let hi = v.iter().cloned().fold(f64::NEG_INFINITY, f64::max);
-        let exact = exact_kde(&v, bw, lo, (hi - lo) / 511.0, 512);
+        let exact = exact_kde(&v, None, bw, lo, (hi - lo) / 511.0, 512);
         let peak = exact.iter().cloned().fold(0.0, f64::max);
         for (a, b) in exact.iter().zip(&ys) {
             assert!((a - b).abs() / peak < 1e-4);
@@ -295,9 +333,9 @@ mod tests {
 
     #[test]
     fn binned_declines_unsuitable_inputs() {
-        assert!(binned_kde(&[1.0, f64::NAN], 0.5, 0.0, 0.01, 512).is_none());
-        assert!(binned_kde(&[1.0, 2.0], 0.0, 0.0, 0.01, 512).is_none());
+        assert!(binned_kde(&[1.0, f64::NAN], None, 0.5, 0.0, 0.01, 512).is_none());
+        assert!(binned_kde(&[1.0, 2.0], None, 0.0, 0.0, 0.01, 512).is_none());
         // A tiny bandwidth over a huge range would need > 2^20 fine cells.
-        assert!(binned_kde(&[0.0, 1e9], 1e-6, 0.0, 1e9 / 511.0, 512).is_none());
+        assert!(binned_kde(&[0.0, 1e9], None, 1e-6, 0.0, 1e9 / 511.0, 512).is_none());
     }
 }

@@ -1390,6 +1390,17 @@ impl DrawBackend for SvgBackend {
             }
         };
         match style.shape {
+            PointShape::Blank => return Ok(()),
+            PointShape::Asterisk | PointShape::SquareCross => {
+                use std::fmt::Write;
+                let mut d = String::new();
+                for [(x0, y0), (x1, y1)] in super::backend::point_strokes(style.shape, (cx, cy), r)
+                {
+                    write!(d, "M{x0:.2} {y0:.2}L{x1:.2} {y1:.2}").expect("write to string");
+                }
+                let width = (r / 2.5).clamp(1.0, 3.0);
+                self.push_mark("path","point",&format!(r#"d="{d}" fill="none" stroke="{color}" stroke-width="{width:.2}"{stroke_opacity}"#));
+            }
             PointShape::Circle => return self.draw_circle((cx, cy), radius, style),
             PointShape::Square => {
                 let a = poly(&[

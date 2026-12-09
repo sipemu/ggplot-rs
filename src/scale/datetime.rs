@@ -1,3 +1,6 @@
+#[cfg(feature = "timezone")]
+use chrono::{Offset, TimeZone};
+
 use crate::aes::Aesthetic;
 use crate::data::Value;
 
@@ -23,6 +26,9 @@ pub struct ScaleDateTime {
     expand: (f64, f64),
     date_breaks: Option<DateBreak>,
     date_labels: Option<String>,
+    /// IANA zone for labels and calendar breaks (`timezone` feature).
+    #[cfg(feature = "timezone")]
+    timezone: chrono_tz::Tz,
     /// About this many breaks (an automatic step), else about five.
     n_breaks: Option<usize>,
     /// Locale for month/weekday names and default date formats.
@@ -115,7 +121,7 @@ const DAYS_LONG: [&str; 7] = [
 ];
 
 /// Format a timestamp with a strftime-style subset:
-/// `%Y %y %m %-m %b %B %d %-d %e %a %A %H %M %S %%`.
+/// `%Y %y %m %-m %b %B %d %-d %e %a %A %H %M %S %z %Z %%`.
 #[cfg(test)]
 fn strftime(secs: f64, fmt: &str) -> String {
     strftime_locale(secs, fmt, None)
@@ -126,6 +132,16 @@ pub(crate) fn strftime_locale(
     secs: f64,
     fmt: &str,
     locale: Option<&crate::locale::Locale>,
+) -> String {
+    format_civil_time(secs, fmt, locale, None)
+}
+
+fn format_civil_time(
+    secs: f64,
+    fmt: &str,
+    locale: Option<&crate::locale::Locale>,
+    // The `%z` offset and `%Z` abbreviation; `None` means UTC.
+    zone: Option<&(String, String)>,
 ) -> String {
     let p = civil_from_secs(secs as i64);
     let mi = (p.month.clamp(1, 12) - 1) as usize;
@@ -155,6 +171,8 @@ pub(crate) fn strftime_locale(
             Some('H') => out.push_str(&format!("{:02}", p.hour)),
             Some('M') => out.push_str(&format!("{:02}", p.minute)),
             Some('S') => out.push_str(&format!("{:02}", p.second)),
+            Some('z') => out.push_str(zone.map_or("+0000", |z| z.0.as_str())),
+            Some('Z') => out.push_str(zone.map_or("UTC", |z| z.1.as_str())),
             Some('%') => out.push('%'),
             // glibc's "no padding" flag: %-d, %-m.
             Some('-') if matches!(chars.peek(), Some('d' | 'm')) => match chars.next() {
@@ -205,6 +223,8 @@ impl ScaleDateTime {
             expand: (0.05, 0.0),
             date_breaks: None,
             date_labels: None,
+            #[cfg(feature = "timezone")]
+            timezone: chrono_tz::UTC,
             n_breaks: None,
             locale: None,
         }
@@ -235,7 +255,7 @@ impl ScaleDateTime {
     }
 
     /// strftime-style label format, e.g. `"%b %Y"` or `"%Y-%m-%d"`.
-    /// Supported: `%Y %y %m %-m %b %B %d %-d %e %a %A %H %M %S %%`; month and
+    /// Supported: `%Y %y %m %-m %b %B %d %-d %e %a %A %H %M %S %z %Z %%`; month and
     /// weekday names follow the scale's locale (English without one).
     pub fn with_date_labels(mut self, fmt: &str) -> Self {
         self.date_labels = Some(fmt.to_string());
@@ -251,9 +271,75 @@ impl ScaleDateTime {
         self
     }
 
+    /// Select an IANA time zone (e.g. `"America/New_York"`) for axis labels
+    /// and calendar breaks, as ggplot2's `scale_x_datetime(timezone = )`.
+    /// Needs the `timezone` feature.
+    #[cfg(feature = "timezone")]
+    pub fn with_timezone(mut self, name: &str) -> Result<Self, chrono_tz::ParseError> {
+        self.timezone = name.parse()?;
+        Ok(self)
+    }
+
+    #[cfg(feature = "timezone")]
+    fn instant(&self, secs: f64) -> Option<chrono::DateTime<chrono_tz::Tz>> {
+        self.timezone.timestamp_opt(secs.floor() as i64, 0).single()
+    }
+
+    /// The `%z` / `%Z` strings at `secs` (`None` = UTC).
+    #[cfg(feature = "timezone")]
+    fn zone(&self, secs: f64) -> Option<(String, String)> {
+        self.instant(secs)
+            .map(|t| (t.format("%z").to_string(), t.format("%Z").to_string()))
+    }
+    #[cfg(not(feature = "timezone"))]
+    fn zone(&self, _secs: f64) -> Option<(String, String)> {
+        None
+    }
+
+    #[cfg(feature = "timezone")]
+    fn is_utc(&self) -> bool {
+        self.timezone == chrono_tz::UTC
+    }
+    #[cfg(not(feature = "timezone"))]
+    fn is_utc(&self) -> bool {
+        true
+    }
+
+    #[cfg(feature = "timezone")]
+    fn local_seconds(&self, secs: f64) -> f64 {
+        let offset = self
+            .instant(secs)
+            .map_or(0, |t| t.offset().fix().local_minus_utc());
+        secs + f64::from(offset)
+    }
+    #[cfg(not(feature = "timezone"))]
+    fn local_seconds(&self, secs: f64) -> f64 {
+        secs
+    }
+
+    // Convert a local calendar boundary to an instant. Some zones skip midnight.
+    #[cfg(feature = "timezone")]
+    fn calendar_instant(&self, wall: i64) -> f64 {
+        let Some(start) = chrono::DateTime::from_timestamp(wall, 0) else {
+            return wall as f64;
+        };
+        let local = start.naive_utc();
+        self.timezone
+            .from_local_datetime(&local)
+            .earliest()
+            .or_else(|| chrono_tz::GapInfo::new(&local, &self.timezone)?.end)
+            .map_or(wall as f64, |t| t.timestamp() as f64)
+    }
+    #[cfg(not(feature = "timezone"))]
+    fn calendar_instant(&self, wall: i64) -> f64 {
+        wall as f64
+    }
+
     fn label(&self, secs: f64, step: f64) -> String {
+        let zone = self.zone(secs);
+        let secs = self.local_seconds(secs);
         match (&self.date_labels, &self.locale) {
-            (Some(fmt), loc) => strftime_locale(secs, fmt, loc.as_ref()),
+            (Some(fmt), loc) => format_civil_time(secs, fmt, loc.as_ref(), zone.as_ref()),
             (None, Some(loc)) => loc.format_datetime(secs as i64),
             (None, None) => Self::format_datetime(secs, step),
         }
@@ -262,11 +348,11 @@ impl ScaleDateTime {
     /// Default label of an auto month-step break (`2026-10`, or the locale's
     /// [`month_format`](crate::locale::Locale::month_format)).
     fn month_label(&self, y: i64, m: u32, secs: f64) -> String {
-        if let Some(fmt) = &self.date_labels {
-            return strftime_locale(secs, fmt, self.locale.as_ref());
+        if self.date_labels.is_some() {
+            return self.label(secs, 0.);
         }
         match &self.locale {
-            Some(loc) => strftime_locale(secs, &loc.month_format, Some(loc)),
+            Some(loc) => strftime_locale(self.local_seconds(secs), &loc.month_format, Some(loc)),
             None => format!("{y:04}-{m:02}"),
         }
     }
@@ -274,7 +360,7 @@ impl ScaleDateTime {
     /// Label of an auto year-step break: `with_date_labels` when set, else `2026`.
     fn year_label(&self, y: i64, secs: f64) -> String {
         match &self.date_labels {
-            Some(fmt) => strftime_locale(secs, fmt, self.locale.as_ref()),
+            Some(_) => self.label(secs, 0.),
             None => format!("{y}"),
         }
     }
@@ -464,10 +550,10 @@ impl Scale for ScaleDateTime {
         // Calendar-month breaks snap to the first of the month.
         if let Some(DateBreak::Months(n)) = self.date_breaks {
             let n = n.max(1);
-            let start = civil_from_secs(emin.ceil() as i64);
+            let start = civil_from_secs(self.local_seconds(emin).ceil() as i64);
             let (mut y, mut m) = (start.year, start.month);
             // First-of-month boundary at or after emin.
-            if (secs_from_civil(y, m, 1) as f64) < emin {
+            if self.calendar_instant(secs_from_civil(y, m, 1)) < emin {
                 m += 1;
                 if m > 12 {
                     m = 1;
@@ -477,7 +563,7 @@ impl Scale for ScaleDateTime {
             let mut breaks = Vec::new();
             let mut guard = 0;
             loop {
-                let secs = secs_from_civil(y, m, 1) as f64;
+                let secs = self.calendar_instant(secs_from_civil(y, m, 1));
                 if secs > emax + 1.0 || guard > 10_000 {
                     break;
                 }
@@ -506,13 +592,16 @@ impl Scale for ScaleDateTime {
         const YEAR: f64 = 365.25 * DAY;
         if !explicit_secs && step >= 0.9 * YEAR {
             let n = ((step / YEAR).round() as i64).max(1);
-            let mut y = civil_from_secs(emin.ceil() as i64).year.div_euclid(n) * n;
-            while (secs_from_civil(y, 1, 1) as f64) < emin {
+            let mut y = civil_from_secs(self.local_seconds(emin).ceil() as i64)
+                .year
+                .div_euclid(n)
+                * n;
+            while self.calendar_instant(secs_from_civil(y, 1, 1)) < emin {
                 y += n;
             }
             let mut breaks = Vec::new();
-            while (secs_from_civil(y, 1, 1) as f64) <= emax + 1.0 {
-                let secs = secs_from_civil(y, 1, 1) as f64;
+            while self.calendar_instant(secs_from_civil(y, 1, 1)) <= emax + 1.0 {
+                let secs = self.calendar_instant(secs_from_civil(y, 1, 1));
                 breaks.push((self.map(&Value::Float(secs)), self.year_label(y, secs)));
                 y += n;
             }
@@ -520,10 +609,13 @@ impl Scale for ScaleDateTime {
         }
         if !explicit_secs && step >= 0.9 * MONTH {
             let n = ((step / MONTH).round() as i64).max(1);
-            let start = civil_from_secs(emin.ceil() as i64);
+            let start = civil_from_secs(self.local_seconds(emin).ceil() as i64);
             let mut tm = start.year * 12 + (start.month as i64 - 1); // months since year 0
-            while (secs_from_civil(tm.div_euclid(12), tm.rem_euclid(12) as u32 + 1, 1) as f64)
-                < emin
+            while self.calendar_instant(secs_from_civil(
+                tm.div_euclid(12),
+                tm.rem_euclid(12) as u32 + 1,
+                1,
+            )) < emin
             {
                 tm += 1;
             }
@@ -531,7 +623,7 @@ impl Scale for ScaleDateTime {
             let mut guard = 0;
             loop {
                 let (y, m) = (tm.div_euclid(12), tm.rem_euclid(12) as u32 + 1);
-                let secs = secs_from_civil(y, m, 1) as f64;
+                let secs = self.calendar_instant(secs_from_civil(y, m, 1));
                 if secs > emax + 1.0 || guard > 10_000 {
                     break;
                 }
@@ -542,7 +634,17 @@ impl Scale for ScaleDateTime {
             return breaks;
         }
 
-        let start = (emin / step).ceil() * step;
+        if !self.is_utc() && step >= DAY {
+            let start = (self.local_seconds(emin) / step).ceil() * step;
+            return super::util::stepped_breaks(start, self.local_seconds(emax), step)
+                .into_iter()
+                .map(|v| self.calendar_instant(v as i64))
+                .filter(|v| *v >= emin && *v <= emax)
+                .map(|v| (self.map(&Value::Float(v)), self.label(v, step)))
+                .collect();
+        }
+        let offset = self.local_seconds(emin) - emin;
+        let start = ((emin + offset) / step).ceil() * step - offset;
         super::util::stepped_breaks(start, emax, step)
             .into_iter()
             .map(|v| (self.map(&Value::Float(v)), self.label(v, step)))

@@ -49,6 +49,8 @@ indexmap = "2"
 polars = { version = "0.46", features = ["lazy"], optional = true }
 arrow = { version = "59", default-features = false, optional = true }
 # Regression backend for stat_quantile / geom_smooth glm (issues #10, #11).
+chrono = { version = "0.4", default-features = false, features = ["alloc"], optional = true }
+chrono-tz = { version = "0.10", optional = true }
 anofox-regression = { version = "0.5.17", optional = true }
 # Hypothesis tests behind ggpubr-style annotations (stat_cor / stat_compare_means).
 anofox-statistics = { version = "0.4", optional = true }
@@ -94,6 +96,9 @@ regression = ["dep:anofox-regression", "dep:faer"]
 # ggpubr-style statistical annotations (stat_cor, stat_compare_means) backed by
 # the anofox-statistics hypothesis-test crate.
 ggpubr = ["dep:anofox-statistics"]
+# Named IANA time zones on datetime scales (`ScaleDateTime::with_timezone`,
+# spec `"timezone"`). Adds chrono + chrono-tz (bundles the tz database).
+timezone = ["dep:chrono", "dep:chrono-tz"]
 # Serde-deserialisable theme config (theme::config::ThemeConfig).
 serde = ["dep:serde"]
 # Vector PDF export with embedded fonts (#467): `render_pdf*`, `save("x.pdf")`.
@@ -120,7 +125,7 @@ wasm = ["sf"]
 spec = ["serde", "dep:serde_json", "sf"]
 # `ggplot-rs` command-line tool: plot parquet files and DuckDB SQL from the shell.
 # Includes `sf` so `--geom sf` can plot geometry from the DuckDB spatial extension.
-cli = ["dep:clap", "dep:duckdb", "spec", "dep:toml", "plotters", "pdf"]
+cli = ["dep:clap", "dep:duckdb", "spec", "dep:toml", "plotters", "pdf", "timezone"]
 
 # `cargo binstall ggplot-rs` downloads the CLI archive cli-binaries.yml attaches
 # to each GitHub release instead of compiling the bundled DuckDB.
