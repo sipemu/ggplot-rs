@@ -538,6 +538,20 @@ pub(crate) fn clear_row_extras(backend: &mut dyn DrawBackend) {
 /// since a single stroked polyline can't vary its width along its length.
 /// An optional arrowhead is drawn once per polyline, using the width at its
 /// last point (closest to where a default `ends(Last)` head sits).
+/// A point's visible radius in points for a ggplot2 `size` (#571): the
+/// `pch = 19` circle's 0.375 × font size, the font size being
+/// `size · .pt + stroke · .stroke / 2` (stroke 0.5), plus half its border —
+/// ≈ 1.067 · size + 0.709 (size 1.5 → 2.31 pt, as R draws it).
+pub fn point_radius(size: f64) -> f64 {
+    const PT: f64 = 72.27 / 25.4;
+    const STROKE: f64 = 96.0 / 25.4;
+    if size.is_nan() || size <= 0.0 {
+        return 0.0;
+    }
+    let border = 0.5 * STROKE / 2.0; // lwd, 1/96 in
+    0.375 * (size * PT + border) + border * 0.75 / 2.0
+}
+
 /// Default fill of bars, columns and histograms: ggplot2 4.0's
 /// `col_mix(ink, paper, 0.35)`, grey35 (#564).
 pub const BAR_FILL: (u8, u8, u8) = (89, 89, 89);
@@ -594,4 +608,17 @@ pub(crate) fn draw_polyline_with_linewidth(
         crate::geom::arrow::draw_heads(backend, &hs, arrow, color, alpha, resolved_width)?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod point_radius_tests {
+    /// R draws ggplot2's default point (size 1.5) with a 2.3 pt radius
+    /// (measured from a ragg PNG at 720 dpi: 46 px across).
+    #[test]
+    fn matches_r() {
+        assert!((super::point_radius(1.5) - 2.3).abs() < 0.02);
+        assert!((super::point_radius(6.0) - 7.11).abs() < 0.02);
+        assert_eq!(super::point_radius(0.0), 0.0);
+        assert_eq!(super::point_radius(f64::NAN), 0.0);
+    }
 }

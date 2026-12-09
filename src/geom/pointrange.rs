@@ -25,7 +25,7 @@ impl Default for GeomPointrange {
         GeomPointrange {
             color: (0, 0, 0),
             width: 1.0,
-            size: 3.0,
+            size: 2.0, // ggplot2: size 0.5 × fatten 4 (#571)
             alpha: 1.0,
         }
     }
@@ -98,7 +98,7 @@ impl Geom for GeomPointrange {
             // Point at y
             backend.draw_shape(
                 (px, py),
-                self.size,
+                super::point_radius(self.size),
                 &PointStyle {
                     color: pt_color,
                     alpha: self.alpha,

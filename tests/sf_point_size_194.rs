@@ -52,11 +52,12 @@ fn a_mapped_size_scales_each_points_radius() {
         .expect("render");
     let radii = circle_radii(&svg);
     assert_eq!(radii.len(), 2, "{svg}");
-    // scale_size_area: radius ∝ sqrt(value) — the 100x row draws ~10x the
-    // 1x row's radius, not merely "somewhat bigger".
+    // scale_size_area: size ∝ sqrt(value) — the 100x row is 10x the 1x
+    // row's size (2 → 20), drawn at ggplot2's `point_radius` (#571)
+    let pr = ggplot_rs::geom::point_radius;
     let ratio =
         radii.iter().cloned().fold(0.0, f64::max) / radii.iter().cloned().fold(f64::MAX, f64::min);
-    assert!((ratio - 10.0).abs() < 0.5, "{radii:?}");
+    assert!((ratio - pr(20.0) / pr(2.0)).abs() < 0.05, "{radii:?}");
 }
 
 #[test]
@@ -73,7 +74,8 @@ fn no_size_aesthetic_at_all_falls_back_to_point_size() {
     let radii = circle_radii(&svg);
     assert_eq!(radii.len(), 2);
     assert!((radii[0] - radii[1]).abs() < 1e-9, "{radii:?}");
-    assert!((radii[0] - ggplot_rs::geom::sf::GeomSf::default().point_size).abs() < 1e-9);
+    let size = ggplot_rs::geom::sf::GeomSf::default().point_size;
+    assert!((radii[0] - ggplot_rs::geom::point_radius(size)).abs() < 1e-2);
 }
 
 #[test]

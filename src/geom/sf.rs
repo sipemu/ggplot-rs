@@ -142,7 +142,7 @@ impl Default for GeomSf {
             color: (50, 50, 50),
             alpha: 0.85,
             line_width: 0.5,
-            point_size: 3.0,
+            point_size: 1.5, // ggplot2's size (#571)
             projection: SfProjection::default(),
             simplify_px: 0.5,
         }
@@ -416,10 +416,12 @@ impl Geom for GeomSf {
         // fallback chain (a trained scale wins, else the raw numeric value,
         // else the unmapped `point_size` default).
         let size_of = |i: usize| -> f64 {
-            size_col
-                .and_then(|c| scales.map_size(&c[i]))
-                .or_else(|| size_col.and_then(|c| c[i].as_f64()))
-                .unwrap_or(self.point_size)
+            super::point_radius(
+                size_col
+                    .and_then(|c| scales.map_size(&c[i]))
+                    .or_else(|| size_col.and_then(|c| c[i].as_f64()))
+                    .unwrap_or(self.point_size),
+            )
         };
         // Largest symbol first, so a big circle never covers a smaller one
         // drawn at the same spot (ggplot2/graduated-symbol-map convention).
