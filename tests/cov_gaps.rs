@@ -675,7 +675,7 @@ fn scale_size_continuous_unit() {
     assert_eq!(s.map(&Value::Float(0.0)), 0.0);
     assert_eq!(s.map(&Value::Float(10.0)), 1.0);
     assert_eq!(s.map(&Value::Str("x".into())), 0.0);
-    let mapped = s.map_to_size(&Value::Float(5.0)).unwrap();
+    let mapped = s.map_to_size(&Value::Float(2.5)).unwrap();
     assert!((mapped - 6.0).abs() < 1e-9);
     assert!(!s.breaks().is_empty());
     assert_eq!(s.name(), "n");

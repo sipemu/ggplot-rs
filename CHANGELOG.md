@@ -8,6 +8,8 @@ All notable changes to this project are documented here. The format follows
 ### Fixed
 - `geom_bar()` now sums mapped weights at each x, as in ggplot2's
   `stat_count()`. Previously it always counted rows.
+### Changed
+- Continuous point sizes and their legend keys use ggplot2's square-root area palette (#577).
 
 ## [0.73.0] — 2026-12-04
 
