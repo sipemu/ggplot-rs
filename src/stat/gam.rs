@@ -1,333 +1,332 @@
-//! A small, dependency-free penalized B-spline (P-spline) GAM backend —
-//! ggplot2's `method = "gam"` without the `regression` feature.
-//!
-//! With `regression` enabled, `StatSmooth::compute_gam_regression` fits via
-//! anofox-regression's `PSplineRegressor` (faer-backed). That feature pulls
-//! anofox-regression, faer, nalgebra, statrs and rand (~100 crates) and does
-//! not build for `wasm32-unknown-unknown`. This module gives `method = "gam"`
-//! a self-contained fallback that always builds (including for wasm): a
-//! cubic B-spline basis, a second-order difference penalty (Eilers & Marx),
-//! λ chosen by generalised cross-validation over a log grid, and a few dense
-//! k×k solves by Gaussian elimination with partial pivoting. Adapted from
-//! anofox-visualization's `src/smooth.rs` (issue #174).
-//!
-//! The confidence band reuses the GCV fit's own linear algebra: at the
-//! selected λ, `A = B'B + λD'D` is inverted once (`H = A⁻¹`, `β̂ = H·B'y`),
-//! giving the fitted-value covariance `Var(β̂) = σ²·H·B'B·H` (since the
-//! smoother/hat matrix is `S = H·B'B`), so
-//! `Var(f̂(x)) = σ²·b(x)ᵀ·(H·B'B·H)·b(x)`.
+//! Gaussian identity-link GAM, matching ggplot2's s(x, bs="cs") with REML.
+use super::qq::quantile_type7;
 
-/// A fitted P-spline: its basis domain, coefficients, and the statistics
-/// ([`edf`](Self::edf), the scaled covariance) needed for a confidence band.
-pub(crate) struct PSplineFit {
-    lo: f64,
-    hi: f64,
-    nseg: usize,
-    coef: Vec<f64>,
-    /// `σ² · H·B'B·H` (k×k) — the fitted-value covariance in basis space;
-    /// `Var(f̂(x)) = b(x)ᵀ · cov · b(x)`.
-    cov: Vec<Vec<f64>>,
-    /// Effective degrees of freedom, `tr(H·B'B)`.
-    edf: f64,
-    /// Number of (finite) input points.
-    n: f64,
+/// Dense row-major matrix: just the operations the fit needs (at most k = 10
+/// basis columns, so no linear-algebra crate in the default dependency tree).
+#[derive(Clone)]
+struct Mat {
+    rows: usize,
+    cols: usize,
+    data: Vec<f64>,
 }
 
-impl PSplineFit {
-    /// Effective degrees of freedom, `tr(H·B'B)` — use
-    /// `crate::stat::dist::qt(0.975, n - edf)` for the CI multiplier.
-    pub(crate) fn edf(&self) -> f64 {
-        self.edf
-    }
-
-    /// Number of (finite) input points the fit was built from.
-    pub(crate) fn n(&self) -> f64 {
-        self.n
-    }
-
-    /// The domain the fit was built over, `(x_min, x_max)`.
-    pub(crate) fn domain(&self) -> (f64, f64) {
-        (self.lo, self.hi)
-    }
-
-    /// Fitted value `f̂(x) = b(x)ᵀβ̂`.
-    pub(crate) fn predict(&self, x: f64) -> f64 {
-        let b = bspline_row(x, self.lo, self.hi, self.nseg);
-        b.iter().zip(&self.coef).map(|(a, c)| a * c).sum()
-    }
-
-    /// Standard error of `f̂(x)`, `sqrt(b(x)ᵀ · cov · b(x))`.
-    pub(crate) fn se(&self, x: f64) -> f64 {
-        let b = bspline_row(x, self.lo, self.hi, self.nseg);
-        let k = b.len();
-        let mut var = 0.0;
-        for i in 0..k {
-            if b[i] == 0.0 {
-                continue;
-            }
-            for j in 0..k {
-                var += b[i] * self.cov[i][j] * b[j];
-            }
-        }
-        var.max(0.0).sqrt()
+impl std::ops::Index<(usize, usize)> for Mat {
+    type Output = f64;
+    fn index(&self, (i, j): (usize, usize)) -> &f64 {
+        &self.data[i * self.cols + j]
     }
 }
 
-/// Fit a P-spline to `(x, y)`. `None` when there are fewer than 4 distinct
-/// finite x values, or every candidate λ yields a singular `B'B + λD'D`.
-pub(crate) fn fit(points: &[(f64, f64)]) -> Option<PSplineFit> {
-    let pts: Vec<(f64, f64)> = points
-        .iter()
-        .copied()
-        .filter(|(x, y)| x.is_finite() && y.is_finite())
-        .collect();
-    let (lo, hi) = pts.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |a, p| {
-        (a.0.min(p.0), a.1.max(p.0))
-    });
-    let mut distinct: Vec<f64> = pts.iter().map(|p| p.0).collect();
-    distinct.sort_by(f64::total_cmp);
-    distinct.dedup();
-    if distinct.len() < 4 || hi <= lo {
-        return None;
+impl std::ops::IndexMut<(usize, usize)> for Mat {
+    fn index_mut(&mut self, (i, j): (usize, usize)) -> &mut f64 {
+        &mut self.data[i * self.cols + j]
     }
-    // Interior segments: enough flexibility without over-fitting tiny inputs.
-    let nseg = (distinct.len() / 3).clamp(3, 20);
-    let k = nseg + 3; // cubic B-spline basis functions
-    let basis = |x: f64| bspline_row(x, lo, hi, nseg);
-    let rows: Vec<Vec<f64>> = pts.iter().map(|p| basis(p.0)).collect();
-    // Normal equations B'B, B'y and the second-order difference penalty D'D.
-    let mut btb = vec![vec![0.0; k]; k];
-    let mut bty = vec![0.0; k];
-    for (r, p) in rows.iter().zip(&pts) {
-        for i in 0..k {
-            if r[i] == 0.0 {
-                continue;
-            }
-            bty[i] += r[i] * p.1;
-            for j in 0..k {
-                btb[i][j] += r[i] * r[j];
-            }
-        }
-    }
-    let mut dtd = vec![vec![0.0; k]; k];
-    for i in 0..k.saturating_sub(2) {
-        let d = [(i, 1.0), (i + 1, -2.0), (i + 2, 1.0)];
-        for &(a, va) in &d {
-            for &(b, vb) in &d {
-                dtd[a][b] += va * vb;
-            }
-        }
-    }
-    let n = pts.len() as f64;
-    let rss = |coef: &[f64]| -> f64 {
-        rows.iter()
-            .zip(&pts)
-            .map(|(r, p)| {
-                let f: f64 = r.iter().zip(coef).map(|(a, b)| a * b).sum();
-                (p.1 - f).powi(2)
-            })
-            .sum()
-    };
-    let mut best: Option<(f64, Vec<f64>, f64, f64, f64)> = None; // gcv, coef, edf, rss, lambda
-    for step in 0..=24 {
-        let lambda = 10f64.powf(-3.0 + step as f64 * 0.375); // 1e-3 … 1e6
-        let a: Vec<Vec<f64>> = (0..k)
-            .map(|i| (0..k).map(|j| btb[i][j] + lambda * dtd[i][j]).collect())
-            .collect();
-        let Some(coef) = solve(&a, &bty) else {
-            continue;
-        };
-        // Effective degrees of freedom: tr((B'B + λP)⁻¹ B'B).
-        let mut edf = 0.0;
-        for j in 0..k {
-            let col: Vec<f64> = (0..k).map(|i| btb[i][j]).collect();
-            if let Some(s) = solve(&a, &col) {
-                edf += s[j];
-            }
-        }
-        let denom = n - edf;
-        if denom <= 0.5 {
-            continue;
-        }
-        let r = rss(&coef);
-        let gcv = n * r / (denom * denom);
-        if gcv.is_finite() && best.as_ref().is_none_or(|b| gcv < b.0) {
-            best = Some((gcv, coef, edf, r, lambda));
-        }
-    }
-    let (_, coef, edf, rss_val, lambda) = best?;
-
-    // Confidence band: invert A = B'B + λD'D once (H = A⁻¹), then the
-    // fitted-value covariance is σ²·H·B'B·H (the smoother is S = H·B'B, and
-    // β̂ = H·B'y, so Var(β̂) = σ²·H·B'B·H).
-    let a: Vec<Vec<f64>> = (0..k)
-        .map(|i| (0..k).map(|j| btb[i][j] + lambda * dtd[i][j]).collect())
-        .collect();
-    let mut h = vec![vec![0.0; k]; k];
-    for j in 0..k {
-        let mut e = vec![0.0; k];
-        e[j] = 1.0;
-        let col = solve(&a, &e)?;
-        for i in 0..k {
-            h[i][j] = col[i];
-        }
-    }
-    let h_btb = matmul(&h, &btb, k);
-    let cov_unscaled = matmul(&h_btb, &h, k);
-    let sigma2 = rss_val / (n - edf).max(1.0);
-    let cov: Vec<Vec<f64>> = cov_unscaled
-        .iter()
-        .map(|row| row.iter().map(|v| v * sigma2).collect())
-        .collect();
-
-    Some(PSplineFit {
-        lo,
-        hi,
-        nseg,
-        coef,
-        cov,
-        edf,
-        n,
-    })
 }
 
-/// `k×k` matrix product.
-fn matmul(a: &[Vec<f64>], b: &[Vec<f64>], k: usize) -> Vec<Vec<f64>> {
-    let mut out = vec![vec![0.0; k]; k];
-    for i in 0..k {
-        for j in 0..k {
-            let mut s = 0.0;
-            for m in 0..k {
-                s += a[i][m] * b[m][j];
-            }
-            out[i][j] = s;
+impl Mat {
+    fn zeros(rows: usize, cols: usize) -> Self {
+        Mat {
+            rows,
+            cols,
+            data: vec![0.; rows * cols],
         }
     }
-    out
-}
-
-/// The `nseg + 3` cubic B-spline basis values at `x` on equally spaced knots
-/// over `[lo, hi]` (Cox–de Boor recursion).
-fn bspline_row(x: f64, lo: f64, hi: f64, nseg: usize) -> Vec<f64> {
-    let deg = 3;
-    let dx = (hi - lo) / nseg as f64;
-    let k = nseg + deg;
-    // Knots t_j = lo + (j - deg)·dx, j = 0 … nseg + 2·deg.
-    let knot = |j: usize| lo + (j as f64 - deg as f64) * dx;
-    // Clamp x into the domain so the right end belongs to the last segment.
-    let x = x.clamp(lo, hi - 1e-12 * (hi - lo).max(1.0));
-    let nk = nseg + 2 * deg + 1;
-    let mut b: Vec<f64> = (0..nk - 1)
-        .map(|j| {
-            if knot(j) <= x && x < knot(j + 1) {
-                1.0
-            } else {
-                0.0
-            }
-        })
-        .collect();
-    for d in 1..=deg {
-        for j in 0..nk - 1 - d {
-            let (t0, t1, t2) = (knot(j), knot(j + d), knot(j + d + 1));
-            let left = (x - t0) / (t1 - t0) * b[j];
-            let right = (knot(j + d + 1) - x) / (t2 - knot(j + 1)) * b[j + 1];
-            b[j] = left + right;
-        }
+    fn row(&self, i: usize) -> &[f64] {
+        &self.data[i * self.cols..(i + 1) * self.cols]
     }
-    b.truncate(k);
-    b
-}
-
-/// Solve `a · x = b` by Gaussian elimination with partial pivoting.
-fn solve(a: &[Vec<f64>], b: &[f64]) -> Option<Vec<f64>> {
-    let n = b.len();
-    let mut m: Vec<Vec<f64>> = a
-        .iter()
-        .zip(b)
-        .map(|(row, &v)| {
-            let mut r = row.clone();
-            r.push(v);
-            r
-        })
-        .collect();
-    for c in 0..n {
-        let p = (c..n).max_by(|&i, &j| m[i][c].abs().total_cmp(&m[j][c].abs()))?;
-        if m[p][c].abs() < 1e-12 {
-            return None;
+    fn t(&self) -> Mat {
+        let mut out = Mat::zeros(self.cols, self.rows);
+        for i in 0..self.rows {
+            for j in 0..self.cols {
+                out[(j, i)] = self[(i, j)];
+            }
         }
-        m.swap(c, p);
-        let pivot = m[c].clone();
-        for row in m.iter_mut().skip(c + 1) {
-            let f = row[c] / pivot[c];
-            if f != 0.0 {
-                for (a, b) in row.iter_mut().zip(&pivot).skip(c) {
-                    *a -= f * b;
+        out
+    }
+    fn mul(&self, other: &Mat) -> Mat {
+        let mut out = Mat::zeros(self.rows, other.cols);
+        for i in 0..self.rows {
+            for l in 0..self.cols {
+                let a = self[(i, l)];
+                if a != 0. {
+                    for j in 0..other.cols {
+                        out[(i, j)] += a * other[(l, j)];
+                    }
                 }
             }
         }
+        out
     }
-    let mut x = vec![0.0; n];
-    for r in (0..n).rev() {
-        let s: f64 = (r + 1..n).map(|j| m[r][j] * x[j]).sum();
-        x[r] = (m[r][n] - s) / m[r][r];
+    fn mul_vec(&self, v: &[f64]) -> Vec<f64> {
+        (0..self.rows).map(|i| dot(self.row(i), v)).collect()
     }
-    x.iter().all(|v| v.is_finite()).then_some(x)
+    /// Lower Cholesky factor of a symmetric positive-definite matrix.
+    fn cholesky(&self) -> Option<Mat> {
+        let n = self.rows;
+        let mut l = Mat::zeros(n, n);
+        for j in 0..n {
+            let d = self[(j, j)] - (0..j).map(|p| l[(j, p)] * l[(j, p)]).sum::<f64>();
+            if d.is_nan() || d <= 0. {
+                return None;
+            }
+            l[(j, j)] = d.sqrt();
+            for i in j + 1..n {
+                let s = self[(i, j)] - (0..j).map(|p| l[(i, p)] * l[(j, p)]).sum::<f64>();
+                l[(i, j)] = s / l[(j, j)];
+            }
+        }
+        Some(l)
+    }
+    /// Inverse of a lower-triangular matrix (forward substitution per column).
+    fn lower_inverse(&self) -> Mat {
+        let n = self.rows;
+        let mut inv = Mat::zeros(n, n);
+        for c in 0..n {
+            for i in c..n {
+                let rhs = if i == c { 1. } else { 0. };
+                let s = (c..i).map(|p| self[(i, p)] * inv[(p, c)]).sum::<f64>();
+                inv[(i, c)] = (rhs - s) / self[(i, i)];
+            }
+        }
+        inv
+    }
+    /// Eigen-decomposition of a symmetric matrix by cyclic Jacobi rotations:
+    /// eigenvalues and the matching eigenvectors as columns.
+    fn symmetric_eigen(&self) -> (Vec<f64>, Mat) {
+        let n = self.rows;
+        let mut a = self.clone();
+        let mut v = Mat::zeros(n, n);
+        for i in 0..n {
+            v[(i, i)] = 1.;
+        }
+        for _ in 0..100 {
+            let off: f64 = (0..n)
+                .flat_map(|i| (0..n).filter(move |&j| j != i).map(move |j| (i, j)))
+                .map(|(i, j)| a[(i, j)] * a[(i, j)])
+                .sum();
+            let scale: f64 = a.data.iter().map(|x| x * x).sum();
+            if off <= 1e-30 * scale {
+                break;
+            }
+            for p in 0..n {
+                for q in p + 1..n {
+                    let apq = a[(p, q)];
+                    if apq == 0. {
+                        continue;
+                    }
+                    let theta = (a[(q, q)] - a[(p, p)]) / (2. * apq);
+                    let t = theta.signum() / (theta.abs() + (theta * theta + 1.).sqrt());
+                    let t = if theta == 0. { 1. } else { t };
+                    let c = 1. / (t * t + 1.).sqrt();
+                    let s = t * c;
+                    for k in 0..n {
+                        let (akp, akq) = (a[(k, p)], a[(k, q)]);
+                        a[(k, p)] = c * akp - s * akq;
+                        a[(k, q)] = s * akp + c * akq;
+                    }
+                    for k in 0..n {
+                        let (apk, aqk) = (a[(p, k)], a[(q, k)]);
+                        a[(p, k)] = c * apk - s * aqk;
+                        a[(q, k)] = s * apk + c * aqk;
+                    }
+                    for k in 0..n {
+                        let (vkp, vkq) = (v[(k, p)], v[(k, q)]);
+                        v[(k, p)] = c * vkp - s * vkq;
+                        v[(k, q)] = s * vkp + c * vkq;
+                    }
+                }
+            }
+        }
+        ((0..n).map(|i| a[(i, i)]).collect(), v)
+    }
+    /// `V · diag(values) · Vᵀ`.
+    fn recompose(values: &[f64], vectors: &Mat) -> Mat {
+        let mut scaled = vectors.clone();
+        for i in 0..scaled.rows {
+            for (j, &d) in values.iter().enumerate() {
+                scaled[(i, j)] *= d;
+            }
+        }
+        scaled.mul(&vectors.t())
+    }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
+fn dot(a: &[f64], b: &[f64]) -> f64 {
+    a.iter().zip(b).map(|(x, y)| x * y).sum()
+}
 
-    #[test]
-    fn basis_is_a_partition_of_unity() {
-        for x in [0.0, 0.3, 1.7, 4.99, 5.0] {
-            let s: f64 = bspline_row(x, 0.0, 5.0, 5).iter().sum();
-            assert!((s - 1.0).abs() < 1e-9, "x={x}: {s}");
+pub(crate) struct CubicFit {
+    knots: Vec<f64>,
+    curvature: Mat,
+    coef: Vec<f64>,
+    covariance: Mat,
+}
+
+impl CubicFit {
+    pub(crate) fn domain(&self) -> (f64, f64) {
+        (self.knots[0], self.knots[self.knots.len() - 1])
+    }
+    pub(crate) fn predict(&self, x: f64) -> f64 {
+        dot(&basis(x, &self.knots, &self.curvature), &self.coef)
+    }
+    pub(crate) fn se(&self, x: f64) -> f64 {
+        let row = basis(x, &self.knots, &self.curvature);
+        dot(&row, &self.covariance.mul_vec(&row)).max(0.).sqrt()
+    }
+}
+
+// Cardinal natural cubic spline: the coefficients are the values at the knots.
+// The rows of curvature give the interior second derivatives; the ends are natural.
+fn basis(x: f64, knots: &[f64], curvature: &Mat) -> Vec<f64> {
+    let n = knots.len();
+    let i = knots
+        .partition_point(|&v| v <= x)
+        .saturating_sub(1)
+        .min(n - 2);
+    let h = knots[i + 1] - knots[i];
+    let b = (x - knots[i]) / h;
+    let a = 1. - b;
+    let mut row = vec![0.; n];
+    row[i] = a;
+    row[i + 1] = b;
+    let mut add = |c: &[f64], w: f64| row.iter_mut().zip(c).for_each(|(r, c)| *r += c * w);
+    if i > 0 {
+        add(curvature.row(i - 1), (a * a * a - a) * h * h / 6.);
+    }
+    if i + 2 < n {
+        add(curvature.row(i), (b * b * b - b) * h * h / 6.);
+    }
+    row
+}
+
+pub(crate) fn fit(points: &[(f64, f64)]) -> Option<CubicFit> {
+    if points.len() < 6 || points.iter().any(|(x, y)| !x.is_finite() || !y.is_finite()) {
+        return None;
+    }
+    let mut unique: Vec<_> = points.iter().map(|p| p.0).collect();
+    unique.sort_by(f64::total_cmp);
+    unique.dedup();
+    let k = unique.len().min(10);
+    if k < 4 {
+        return None;
+    }
+    let knots: Vec<_> = (0..k)
+        .map(|i| quantile_type7(&unique, i as f64 / (k - 1) as f64))
+        .collect();
+    let mut q = Mat::zeros(k, k - 2);
+    let mut r = Mat::zeros(k - 2, k - 2);
+    for j in 0..k - 2 {
+        let left = knots[j + 1] - knots[j];
+        let right = knots[j + 2] - knots[j + 1];
+        q[(j, j)] = 1. / left;
+        q[(j + 1, j)] = -1. / left - 1. / right;
+        q[(j + 2, j)] = 1. / right;
+        r[(j, j)] = (left + right) / 3.;
+        if j + 1 < k - 2 {
+            r[(j + 1, j)] = right / 6.;
+            r[(j, j + 1)] = right / 6.;
         }
     }
+    // curvature = r⁻¹ qᵀ = (L Lᵀ)⁻¹ qᵀ.
+    let inv_r = r.cholesky()?.lower_inverse();
+    let curvature = inv_r.t().mul(&inv_r).mul(&q.t());
+    // mgcv's cs penalty shrinks the two null-space directions as well.
+    let (mut values, vectors) = q.mul(&curvature).symmetric_eigen();
+    let mut order: Vec<_> = (0..k).collect();
+    order.sort_by(|&i, &j| values[i].total_cmp(&values[j]));
+    values[order[1]] = values[order[2]] * 0.1;
+    values[order[0]] = values[order[1]] * 0.1;
+    let penalty = Mat::recompose(&values, &vectors);
 
-    #[test]
-    fn recovers_a_smooth_curve() {
-        let pts: Vec<(f64, f64)> = (0..200)
-            .map(|i| {
-                let x = i as f64 / 20.0;
-                // deterministic "noise"
-                let e = ((i * 7919) % 13) as f64 / 13.0 - 0.5;
-                (x, x.sin() + 0.1 * e)
-            })
-            .collect();
-        let f = fit(&pts).unwrap();
-        let err = (0..50)
-            .map(|i| {
-                let x = i as f64 / 49.0 * 9.95;
-                (f.predict(x) - x.sin()).abs()
-            })
-            .fold(0.0, f64::max);
-        assert!(err < 0.15, "max error {err}");
+    let mut design = Mat::zeros(points.len(), k);
+    for (i, &(x, _)) in points.iter().enumerate() {
+        design.data[i * k..(i + 1) * k].copy_from_slice(&basis(x, &knots, &curvature));
     }
+    // Separate the unpenalized intercept; the smooth sums to zero over the data.
+    let means: Vec<f64> = (0..k)
+        .map(|j| (0..design.rows).map(|i| design[(i, j)]).sum::<f64>() / design.rows as f64)
+        .collect();
+    let pivot = (0..k)
+        .max_by(|&a, &b| means[a].abs().total_cmp(&means[b].abs()))
+        .unwrap_or(0);
+    let mut z = Mat::zeros(k, k - 1);
+    for (j, i) in (0..k).filter(|&i| i != pivot).enumerate() {
+        z[(i, j)] = 1.;
+        z[(pivot, j)] = -means[i] / means[pivot];
+    }
+    let x = design.mul(&z);
+    let inv_l = x.t().mul(&x).cholesky()?.lower_inverse();
+    let (d, eigenvectors) = inv_l
+        .mul(&z.t())
+        .mul(&penalty)
+        .mul(&z)
+        .mul(&inv_l.t())
+        .symmetric_eigen();
+    if d.iter().any(|v| *v <= 0. || !v.is_finite()) {
+        return None;
+    }
+    let transform = z.mul(&inv_l.t()).mul(&eigenvectors);
+    let u = design.mul(&transform);
+    let n = points.len() as f64;
+    let mean = points.iter().map(|p| p.1).sum::<f64>() / n;
+    let y: Vec<f64> = points.iter().map(|p| p.1 - mean).collect();
+    let score = u.t().mul_vec(&y);
+    let residual: f64 = y
+        .iter()
+        .zip(u.mul_vec(&score))
+        .map(|(y, f)| (y - f) * (y - f))
+        .sum();
 
-    #[test]
-    fn too_few_points() {
-        assert!(fit(&[(0.0, 1.0), (1.0, 2.0), (2.0, 3.0)]).is_none());
-        assert!(fit(&[]).is_none());
+    // In this orthonormal basis the restricted likelihood is a scalar function
+    // of log(lambda), with residual variance profiled out.
+    let objective = |log_lambda: f64| {
+        let lambda = log_lambda.exp();
+        let mut dev = residual;
+        let mut log_det = 0.;
+        for (&v, &s) in d.iter().zip(score.iter()) {
+            let t = lambda * v;
+            dev += s * s * t / (1. + t);
+            log_det += (1. / t).ln_1p();
+        }
+        (n - 1.) * dev.max(f64::MIN_POSITIVE).ln() + log_det
+    };
+    let center = -d.iter().copied().fold(f64::NEG_INFINITY, f64::max).ln();
+    let best = (-40..=40)
+        .map(|i| center + f64::from(i))
+        .min_by(|a, b| objective(*a).total_cmp(&objective(*b)))?;
+    let (mut lo, mut hi) = (best - 1., best + 1.);
+    for _ in 0..45 {
+        let a = (2. * lo + hi) / 3.;
+        let b = (lo + 2. * hi) / 3.;
+        if objective(a) < objective(b) {
+            hi = b;
+        } else {
+            lo = a;
+        }
     }
-
-    #[test]
-    fn confidence_band_widens_outside_the_data_and_is_finite() {
-        let pts: Vec<(f64, f64)> = (0..60)
-            .map(|i| {
-                let x = i as f64 / 10.0;
-                let e = ((i * 37) % 7) as f64 / 7.0 - 0.5;
-                (x, x.sin() + 0.1 * e)
-            })
-            .collect();
-        let f = fit(&pts).unwrap();
-        let (lo, hi) = f.domain();
-        let mid = f.se((lo + hi) / 2.0);
-        let near_edge = f.se(lo + 0.01 * (hi - lo));
-        assert!(mid.is_finite() && mid >= 0.0);
-        assert!(near_edge.is_finite() && near_edge >= 0.0);
-        assert!(f.edf() > 0.0 && f.edf().is_finite());
-        assert!(f.n() == pts.len() as f64);
+    let lambda = ((lo + hi) / 2.).exp();
+    let attenuation: Vec<f64> = d.iter().map(|v| 1. / (1. + lambda * v)).collect();
+    let fitted: Vec<f64> = score.iter().zip(&attenuation).map(|(s, a)| s * a).collect();
+    let coef: Vec<f64> = transform
+        .mul_vec(&fitted)
+        .iter()
+        .map(|c| c + mean)
+        .collect();
+    let rss = residual
+        + score
+            .iter()
+            .zip(&fitted)
+            .map(|(s, f)| (s - f) * (s - f))
+            .sum::<f64>();
+    let phi = rss / (n - 1. - attenuation.iter().sum::<f64>()).max(1.);
+    let mut covariance = Mat::recompose(&attenuation, &transform);
+    for c in &mut covariance.data {
+        *c = (*c + 1. / n) * phi;
     }
+    Some(CubicFit {
+        knots,
+        curvature,
+        coef,
+        covariance,
+    })
 }

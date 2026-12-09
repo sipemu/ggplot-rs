@@ -19,7 +19,7 @@ pub struct ScaleSizeContinuous {
     /// Locale for the default break labels (`None` = default marks).
     locale: Option<crate::locale::Locale>,
     /// `scale_size_area(max_size)` (B3-6): private, set only via
-    /// [`area`](Self::area). `None` (the default) keeps the linear radius
+    /// [`area`](Self::area). `None` (the default) uses the square-root
     /// mapping (`range`); `Some(max_size)` maps so *area* — not radius —
     /// is proportional to the value, with 0 mapping to 0.
     area_max: Option<f64>,
@@ -197,9 +197,7 @@ impl Scale for ScaleSizeContinuous {
                 max_size * (v.abs() / denom).sqrt()
             });
         }
-        let t = self.map(value);
-        let (lo, hi) = self.range;
-        Some(lo + t * (hi - lo))
+        self.map_fraction_to_size(self.map(value))
     }
 
     fn validate(&self, warnings: &mut Vec<String>) {
@@ -235,7 +233,7 @@ impl Scale for ScaleSizeContinuous {
             });
         }
         let (lo, hi) = self.range;
-        Some(lo + t * (hi - lo))
+        Some(lo + t.sqrt() * (hi - lo))
     }
 
     fn clone_box(&self) -> Box<dyn Scale> {
@@ -303,15 +301,16 @@ mod tests {
         }
     }
 
-    /// Without `.area(..)` (the plain linear size scale), `range` still
+    /// For the default area palette, the specified range
     /// drives both the data mapping and the legend fraction mapping.
     #[test]
-    fn linear_size_legend_fraction_still_uses_range() {
+    fn size_palette_matches_r_for_points_and_legend() {
         let mut s = ScaleSizeContinuous::new().with_range(2.0, 10.0);
         s.train(&[Value::Float(0.0), Value::Float(100.0)]);
         assert_eq!(s.map_fraction_to_size(0.0), Some(2.0));
         assert_eq!(s.map_fraction_to_size(1.0), Some(10.0));
-        assert_eq!(s.map_fraction_to_size(0.5), Some(6.0));
+        assert_eq!(s.map_fraction_to_size(0.25), Some(6.0));
+        assert_eq!(s.map_to_size(&Value::Float(25.0)), Some(6.0));
     }
 
     #[test]
@@ -397,9 +396,9 @@ mod tests {
         let mut fixed = ScaleSizeContinuous::new()
             .with_range(1.0, 6.0)
             .with_limits(0.0, 10.0);
-        let before = fixed.map_to_size(&Value::Float(5.0));
+        let before = fixed.map_to_size(&Value::Float(2.5));
         fixed.train(&[Value::Float(-1000.0), Value::Float(1000.0)]);
-        let after = fixed.map_to_size(&Value::Float(5.0));
+        let after = fixed.map_to_size(&Value::Float(2.5));
         assert_eq!(before, after, "training must not widen a fixed domain");
         assert_eq!(before, Some(3.5));
     }

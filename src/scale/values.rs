@@ -162,9 +162,11 @@ fn shape_from_code(f: f64) -> Option<PointShape> {
     match f as i64 {
         1 | 10 | 13 | 16 | 19 | 20 | 21 => Some(PointShape::Circle),
         2 | 6 | 17 | 24 | 25 => Some(PointShape::Triangle),
-        0 | 7 | 12 | 14 | 15 | 22 => Some(PointShape::Square),
+        0 | 12 | 14 | 15 | 22 => Some(PointShape::Square),
         5 | 9 | 18 | 23 => Some(PointShape::Diamond),
-        4 | 8 => Some(PointShape::Cross),
+        7 => Some(PointShape::SquareCross),
+        8 => Some(PointShape::Asterisk),
+        4 => Some(PointShape::Cross),
         3 => Some(PointShape::Plus),
         _ => None,
     }

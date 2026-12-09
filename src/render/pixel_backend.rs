@@ -371,6 +371,31 @@ impl DrawBackend for PixelBackend {
         self.corner_claims.clear();
     }
 
+    fn draw_shape(
+        &mut self,
+        (x, y): (f64, f64),
+        r: f64,
+        style: &PointStyle,
+    ) -> Result<(), RenderError> {
+        use super::backend::PointShape::*;
+        let rect = RectStyle {
+            fill: style.filled.then_some(style.color),
+            stroke: (!style.filled).then_some(style.color),
+            alpha: style.alpha,
+            ..Default::default()
+        };
+        match style.shape {
+            Circle => self.draw_circle((x, y), r, style),
+            Blank => Ok(()),
+            Square => self.draw_rect((x - r, y - r), (x + r, y + r), &rect),
+            Triangle => self.draw_polygon(&[(x, y - r), (x + r, y + r), (x - r, y + r)], &rect),
+            Diamond => self.draw_polygon(&[(x, y - r), (x + r, y), (x, y + r), (x - r, y)], &rect),
+            Plus | Cross | SquareCross | Asterisk => {
+                super::backend::draw_point_strokes(self, (x, y), r, style)
+            }
+        }
+    }
+
     fn draw_circle(
         &mut self,
         (cx, cy): (f64, f64),

@@ -164,8 +164,11 @@ fn stat_smooth_lm_and_loess_compute() {
     let ys = [1.1, 1.9, 3.2, 3.9, 5.1, 5.8, 7.2, 7.9];
     let input = df_xy(&xs, &ys);
 
-    // Linear regression path (default).
-    let lm = ggplot_rs::stat::smooth::StatSmooth::default();
+    // Explicit linear regression.
+    let lm = ggplot_rs::stat::smooth::StatSmooth {
+        method: SmoothMethod::Lm,
+        ..Default::default()
+    };
     let out_lm = lm.compute_group(&input, &scales);
     assert!(out_lm.nrows() > 0);
     assert!(out_lm.has_column("ymin") && out_lm.has_column("ymax"));
@@ -533,7 +536,7 @@ fn render_stats_xy_based() {
     let xs = [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0];
     let ys = [1.1, 2.3, 2.9, 4.2, 4.8, 6.1, 6.9, 8.2];
 
-    // StatSmooth (lm) via geom_smooth.
+    // Automatic smoothing via geom_smooth.
     assert_svg(
         GGPlot::new(df_xy(&xs, &ys))
             .aes(Aes::new().x("x").y("y"))

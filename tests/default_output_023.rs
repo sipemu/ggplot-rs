@@ -232,9 +232,10 @@ fn expected() -> Vec<(&'static str, u64)> {
         // `theme.geom.ink`, then `theme.legend_text.color` (pure black in
         // the base theme) instead of a fixed dark grey — a documented
         // follow-up, not a regression. See CHANGELOG [Unreleased].
+        // #581: six default point shapes, with blank glyphs for levels seven and eight.
         (
             "two_discrete_guides",
-            0xf51d79b7050dd8d7, /* #408 hue_pal default palette */
+            0xb169b2ce7ec28a52, /* #408 hue_pal; #581 shapes; #571 size units */
         ),
         (
             "one_discrete_guide",

@@ -9,10 +9,16 @@ pub enum PointShape {
     Diamond,
     Cross,
     Plus,
+    /// Open square with an X (R plotting symbol 7).
+    SquareCross,
+    /// Superimposed plus and X (R plotting symbol 8).
+    Asterisk,
+    /// Missing symbol, including an exhausted discrete shape palette.
+    Blank,
 }
 
 impl PointShape {
-    /// All shapes in order (for discrete scale mapping).
+    /// Original symbol order used by binned shape scales.
     pub const ALL: &[PointShape] = &[
         PointShape::Circle,
         PointShape::Triangle,
@@ -21,6 +27,56 @@ impl PointShape {
         PointShape::Cross,
         PointShape::Plus,
     ];
+}
+
+/// Strokes in device coordinates for the line-based R point symbols.
+pub(super) fn point_strokes(
+    shape: PointShape,
+    (x, y): (f64, f64),
+    r: f64,
+) -> impl Iterator<Item = [(f64, f64); 2]> {
+    const H: [i8; 4] = [-1, 0, 1, 0];
+    const V: [i8; 4] = [0, -1, 0, 1];
+    const DOWN: [i8; 4] = [-1, -1, 1, 1];
+    const UP: [i8; 4] = [-1, 1, 1, -1];
+    let lines: &[[i8; 4]] = match shape {
+        PointShape::Plus => &[H, V],
+        PointShape::Cross => &[DOWN, UP],
+        PointShape::Asterisk => &[H, V, DOWN, UP],
+        PointShape::SquareCross => &[
+            DOWN,
+            UP,
+            [-1, -1, 1, -1],
+            [1, -1, 1, 1],
+            [1, 1, -1, 1],
+            [-1, 1, -1, -1],
+        ],
+        _ => &[],
+    };
+    lines.iter().map(move |&[x0, y0, x1, y1]| {
+        [
+            (x + f64::from(x0) * r, y + f64::from(y0) * r),
+            (x + f64::from(x1) * r, y + f64::from(y1) * r),
+        ]
+    })
+}
+
+pub(super) fn draw_point_strokes<B: DrawBackend + ?Sized>(
+    backend: &mut B,
+    center: (f64, f64),
+    radius: f64,
+    style: &PointStyle,
+) -> Result<(), RenderError> {
+    let line = LineStyle {
+        color: style.color,
+        alpha: style.alpha,
+        width: (radius / 2.5).clamp(1.0, 3.0),
+        ..Default::default()
+    };
+    for segment in point_strokes(style.shape, center, radius) {
+        backend.draw_line(&segment, &line)?;
+    }
+    Ok(())
 }
 
 /// Line type patterns.
@@ -848,6 +904,10 @@ pub trait DrawBackend {
         style: &PointStyle,
     ) -> Result<(), RenderError> {
         match style.shape {
+            PointShape::Blank => Ok(()),
+            PointShape::SquareCross | PointShape::Asterisk => {
+                draw_point_strokes(self, center, radius, style)
+            }
             PointShape::Circle => self.draw_circle(center, radius, style),
             _ => {
                 // Default: fall back to circle for unsupported backends

@@ -5,6 +5,16 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+ggplot2 4.0.3 parity fixes contributed by @fu050409 (#575–#581, #589–#595).
+
+### Added
+- `timezone` feature: `ScaleDateTime::with_timezone("America/New_York")`
+  (spec `"timezone"`) labels datetime axes and places calendar breaks in a
+  named IANA zone, across DST changes; `%z` / `%Z` in date labels (#594).
+  Opt-in because it adds chrono + chrono-tz; the CLI enables it.
+- `stat_count` exposes `prop` (#591); `stat_bin` exposes `ncount` and
+  `ndensity` (#592) for `after_stat()`.
+
 ### Changed
 - Point `size` is in ggplot2's units (#571), not a radius in points: a
   point of size `s` draws R's radius `0.375·(s·.pt + stroke·.stroke/2)`
@@ -15,6 +25,24 @@ All notable changes to this project are documented here. The format follows
   ggplot2's: points / jitter / Q-Q / outliers 1.5, pointrange 2 (0.5 ×
   fatten 4), `geom_count` 1–6. An explicit size draws larger than before
   (size 3 was a 3 pt radius, now 3.9 pt).
+- `geom_smooth()` without a method picks LOESS when the largest group has
+  fewer than 1,000 rows and GAM otherwise, as ggplot2 does (`SmoothMethod::Auto`,
+  the new default; it was a straight line) (#580).
+- `method = "gam"` fits mgcv's default `s(x, bs = "cs")` shrinkage cubic
+  regression spline with REML, replacing the GCV P-spline, so curves and
+  ribbons match ggplot2 (#595).
+- Continuous point sizes and their legend keys use ggplot2's square-root
+  area palette (#577).
+- The default shape scale uses ggplot2's six point shapes (16, 17, 15, 3, 7,
+  8) and leaves further levels blank with a warning, instead of cycling (#581).
+- `scale_*_gradient2` uses the same extent on both sides of the midpoint
+  (#578) and interpolates in CIE Lab (#579).
+
+### Fixed
+- Mapped `weight` is honoured by `geom_bar()`/`stat_count` (#575),
+  histograms (#576), linear smooths including their standard errors (#590)
+  and density estimates (#593).
+- Histograms in facets with a fixed x scale share one set of breaks (#589).
 
 ## [0.73.0] — 2026-12-04
 

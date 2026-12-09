@@ -445,10 +445,6 @@ impl PlotBuilder {
         let mut built_layers = Vec::new();
         let mut warnings: Vec<String> = plot_warnings;
 
-        // Faceting variables — used to group stat computation per panel so a
-        // computed stat (density/histogram) is estimated per panel, not pooled.
-        let facet_vars = Self::facet_vars(&facet);
-
         for (li, mut layer) in layers.into_iter().enumerate() {
             // #221: a layer with `layer_svg_attr`s draws through a wrapper
             // that hands them to the backend around its own `draw`.
@@ -468,7 +464,7 @@ impl PlotBuilder {
                 &plot_mapping,
                 &mut scale_set,
                 &theme,
-                &facet_vars,
+                &facet,
                 &mut warnings,
             )?;
             built_layers.push(built);
@@ -989,7 +985,7 @@ impl PlotBuilder {
         plot_mapping: &Aes,
         scale_set: &mut ScaleSet,
         theme: &Theme,
-        facet_vars: &[String],
+        facet: &Facet,
         warnings: &mut Vec<String>,
     ) -> Result<BuiltLayer, GGError> {
         let primary = theme.primary;
@@ -998,7 +994,7 @@ impl PlotBuilder {
             data: layer_data,
             mapping: layer_mapping,
             mut geom,
-            stat,
+            mut stat,
             position,
             params: _,
             show_legend,
@@ -1215,6 +1211,20 @@ impl PlotBuilder {
         // with the data), before it runs per-group below.
         stat.validate(warnings);
 
+        // Faceting variables — used to group stat computation per panel so a
+        // computed stat (density/histogram) is estimated per panel, not pooled.
+        let facet_vars = Self::facet_vars(facet);
+
+        let fixed_facet_x = matches!(
+            facet,
+            Facet::Wrap {
+                scales: FacetScales::Fixed | FacetScales::FreeY,
+                ..
+            } | Facet::Grid {
+                scales: FacetScales::Fixed | FacetScales::FreeY,
+                ..
+            }
+        );
         // Step 6: Compute statistics. Group by aesthetic groups AND the facet
         // variables, so a computed stat (density/histogram/…) is estimated per
         // panel rather than on pooled data; the facet column is then re-attached
@@ -1226,7 +1236,7 @@ impl PlotBuilder {
         } else {
             Self::detect_group_columns(&working_data)
         };
-        for fv in facet_vars {
+        for fv in &facet_vars {
             if working_data.has_column(fv) && !group_cols.contains(fv) {
                 group_cols.push(fv.clone());
             }
@@ -1235,9 +1245,26 @@ impl PlotBuilder {
         working_data = if !group_cols.is_empty() {
             let groups =
                 working_data.group_by(&group_cols.iter().map(|s| s.as_str()).collect::<Vec<_>>());
+            stat.setup_group_size(groups.iter().map(DataFrame::nrows).max().unwrap_or(0));
+            let x_range = if fixed_facet_x && stat.panelwise() {
+                scale_set
+                    .get(&Aesthetic::X)
+                    .and_then(|s| s.filter_limits())
+                    .or_else(|| {
+                        working_data
+                            .column("x")?
+                            .iter()
+                            .filter_map(|x| x.as_f64())
+                            .filter(|x| x.is_finite())
+                            .map(|x| (x, x))
+                            .reduce(|(lo, hi), (x, _)| (lo.min(x), hi.max(x)))
+                    })
+            } else {
+                None
+            };
             let mut result = DataFrame::new();
             for group in groups {
-                let mut computed = stat.compute_group(&group, scale_set);
+                let mut computed = stat.compute_panel(&group, scale_set, x_range);
                 let n = computed.nrows();
                 if n > 0 {
                     // the group's own columns (a facet, and the colour / fill
@@ -1426,7 +1453,7 @@ impl PlotBuilder {
                 position.as_ref(),
                 &mut working_data,
                 &params,
-                facet_vars,
+                &facet_vars,
             );
         } else {
             position.compute(&mut working_data, &params);

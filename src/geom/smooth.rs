@@ -39,7 +39,7 @@ impl Default for GeomSmooth {
             alpha: 0.4,
             se: true,
             n_points: 80,
-            method: SmoothMethod::Lm,
+            method: SmoothMethod::Auto,
         }
     }
 }
@@ -51,11 +51,7 @@ impl GeomSmooth {
         self
     }
 
-    /// Use penalized B-spline (P-spline) GAM smoothing — ggplot2's
-    /// `method = "gam"`, with λ chosen by GCV. Backed by anofox-regression's
-    /// `PSplineRegressor` when the `regression` feature is enabled; a small
-    /// dependency-free (wasm-safe) P-spline fit otherwise — both track the
-    /// same curve (#174).
+    /// Use a Gaussian shrinkage cubic regression spline with REML smoothing.
     pub fn gam(mut self) -> Self {
         self.method = SmoothMethod::Gam;
         self

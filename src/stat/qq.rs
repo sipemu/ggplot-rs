@@ -16,7 +16,7 @@ use super::distribution as d;
 use super::Stat;
 
 /// R-compatible type-7 quantile interpolation (R's default `quantile()` method).
-fn quantile_type7(sorted: &[f64], p: f64) -> f64 {
+pub(crate) fn quantile_type7(sorted: &[f64], p: f64) -> f64 {
     let n = sorted.len();
     if n == 0 {
         return 0.0;

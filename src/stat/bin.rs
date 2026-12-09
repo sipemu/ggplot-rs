@@ -56,19 +56,30 @@ impl Stat for StatBin {
     /// own `stat_bin` behaviour — then counted per `aes(fill=)`/`aes(color=)`
     /// group. Ungrouped input (the common case: no fill/color/group aes) is
     /// just one implicit group, so this is byte-identical to before #197.
-    fn compute_group(&self, data: &DataFrame, _scales: &ScaleSet) -> DataFrame {
+    fn compute_group(&self, data: &DataFrame, scales: &ScaleSet) -> DataFrame {
+        self.compute_panel(data, scales, None)
+    }
+    fn compute_panel(
+        &self,
+        data: &DataFrame,
+        _scales: &ScaleSet,
+        x_range: Option<(f64, f64)>,
+    ) -> DataFrame {
         let x_col = match data.column("x") {
             Some(c) => c,
             None => return DataFrame::new(),
         };
 
-        let values: Vec<f64> = x_col.iter().filter_map(|v| v.as_f64()).collect();
-        if values.is_empty() {
+        let Some((min, max)) = x_range.or_else(|| {
+            x_col
+                .iter()
+                .filter_map(Value::as_f64)
+                .filter(|x| x.is_finite())
+                .map(|x| (x, x))
+                .reduce(|(lo, hi), (x, _)| (lo.min(x), hi.max(x)))
+        }) else {
             return DataFrame::new();
-        }
-
-        let min = values.iter().cloned().fold(f64::INFINITY, f64::min);
-        let max = values.iter().cloned().fold(f64::NEG_INFINITY, f64::max);
+        };
 
         // Handle case where all values are the same
         let (min, max) = if (max - min).abs() < f64::EPSILON {
@@ -109,7 +120,8 @@ impl Stat for StatBin {
             .collect();
         let mut order: Vec<String> = Vec::new();
         let mut first_row: std::collections::HashMap<String, usize> = Default::default();
-        let mut counts: std::collections::HashMap<String, Vec<usize>> = Default::default();
+        let weights = data.column("weight");
+        let mut counts: std::collections::HashMap<String, Vec<f64>> = Default::default();
         for (i, x) in x_col.iter().enumerate() {
             let Some(v) = x.as_f64() else {
                 continue;
@@ -123,7 +135,10 @@ impl Stat for StatBin {
                 order.push(key.clone());
                 first_row.insert(key.clone(), i);
             }
-            counts.entry(key).or_insert_with(|| vec![0usize; n_bins])[bin_of(v)] += 1;
+            let weight = weights.map_or(1.0, |col| {
+                col[i].as_f64().filter(|w| !w.is_nan()).unwrap_or(0.0)
+            });
+            counts.entry(key).or_insert_with(|| vec![0.0; n_bins])[bin_of(v)] += weight;
         }
 
         // Carry every other input column (fill/color/group, and anything
@@ -136,17 +151,20 @@ impl Stat for StatBin {
         // alongside the renamed one, and carrying it forward here would
         // silently overwrite the real computed "y"/"count"/etc. with that
         // unrelated pre-stat column's value.
-        const OUTPUT_COLS: [&str; 6] = ["x", "y", "count", "density", "xmin", "xmax"];
+        const OUTPUT_COLS: [&str; 8] = [
+            "x", "y", "count", "density", "xmin", "xmax", "ncount", "ndensity",
+        ];
         let carry: Vec<String> = data
             .column_names()
             .into_iter()
-            .filter(|n| !OUTPUT_COLS.contains(n))
+            .filter(|n| *n != "weight" && !OUTPUT_COLS.contains(n))
             .map(str::to_string)
             .collect();
 
         let mut x_vals = Vec::new();
         let mut y_vals = Vec::new();
         let mut density_vals = Vec::new();
+        let mut normalized = Vec::new();
         let mut xmin_vals = Vec::new();
         let mut xmax_vals = Vec::new();
         let mut carried: Vec<Vec<Value>> = vec![Vec::new(); carry.len()];
@@ -155,18 +173,26 @@ impl Stat for StatBin {
         // instead of vanishing (ggplot2's own stat_bin behaviour).
         for key in &order {
             let group_counts = &counts[key];
-            let total = group_counts.iter().sum::<usize>() as f64;
+            let total: f64 = group_counts
+                .iter()
+                .filter(|c| !c.is_nan())
+                .map(|c| c.abs())
+                .sum();
+            let peak = group_counts
+                .iter()
+                .filter(|c| !c.is_nan())
+                .map(|c| c.abs())
+                .fold(0., f64::max);
             let first = first_row[key];
             for (i, &count) in group_counts.iter().enumerate() {
                 let bin_min = origin + i as f64 * bin_width;
                 let bin_max = bin_min + bin_width;
                 x_vals.push(Value::Float((bin_min + bin_max) / 2.0));
-                y_vals.push(Value::Float(count as f64));
-                density_vals.push(Value::Float(if total > 0.0 {
-                    count as f64 / (total * bin_width)
-                } else {
-                    0.0
-                }));
+                // R replaces missing bin sums with zero (e.g. +Inf plus -Inf).
+                let count = if count.is_nan() { 0.0 } else { count };
+                y_vals.push(Value::Float(count));
+                density_vals.push(Value::Float(count / bin_width / total));
+                normalized.push(Value::Float(count / peak));
                 xmin_vals.push(Value::Float(bin_min));
                 xmax_vals.push(Value::Float(bin_max));
                 for (c, name) in carry.iter().enumerate() {
@@ -184,6 +210,9 @@ impl Stat for StatBin {
         result.add_column("density".to_string(), density_vals);
         result.add_column("xmin".to_string(), xmin_vals);
         result.add_column("xmax".to_string(), xmax_vals);
+        // Equal-width bins give count and density the same normalized values.
+        result.add_column("ncount".into(), normalized.clone());
+        result.add_column("ndensity".into(), normalized);
         for (name, vals) in carry.into_iter().zip(carried) {
             result.add_column(name, vals);
         }
@@ -211,6 +240,41 @@ impl Stat for StatBin {
 mod tests {
     use super::*;
     use crate::scale::ScaleSet;
+
+    #[test]
+    fn weighted_bins_match_ggplot2() {
+        let mut data = ungrouped(&[0., 0., 1., 2.]);
+        data.add_column(
+            "weight".into(),
+            vec![
+                Value::Float(2.5),
+                Value::Na,
+                Value::Integer(-4),
+                Value::Float(0.),
+            ],
+        );
+        let stat = StatBin {
+            bins: 3,
+            binwidth: None,
+        };
+        let bins = stat.compute_group(&data, &ScaleSet::new());
+        assert_eq!(
+            bins.column("count").unwrap(),
+            [2.5, -4., 0.].map(Value::Float)
+        );
+        assert_eq!(
+            bins.column("density").unwrap(),
+            [2.5 / 6.5, -4. / 6.5, 0.].map(Value::Float)
+        );
+        assert!(!bins.has_column("weight"));
+        data.add_column("weight".into(), vec![Value::Float(0.); 4]);
+        let empty = stat.compute_group(&data, &ScaleSet::new());
+        assert!(empty
+            .column("density")
+            .unwrap()
+            .iter()
+            .all(|v| v.as_f64().unwrap().is_nan()));
+    }
 
     fn ungrouped(values: &[f64]) -> DataFrame {
         let mut df = DataFrame::new();
@@ -251,7 +315,7 @@ mod tests {
         .compute_group(&data, &ScaleSet::new());
         assert_eq!(
             out.column_names(),
-            vec!["x", "y", "count", "density", "xmin", "xmax"]
+            vec!["x", "y", "count", "density", "xmin", "xmax", "ncount", "ndensity"]
         );
         let y: Vec<f64> = out
             .column("y")
