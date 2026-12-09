@@ -26,7 +26,7 @@ pub struct GeomJitter {
 impl Default for GeomJitter {
     fn default() -> Self {
         GeomJitter {
-            size: 2.3, // as geom_point (#564)
+            size: 1.5, // as geom_point (#571)
             color: (0, 0, 0),
             alpha: 1.0,
             width: None,
@@ -80,7 +80,7 @@ impl Geom for GeomJitter {
 
             backend.draw_shape(
                 (px, py),
-                size,
+                super::point_radius(size),
                 &PointStyle {
                     color: (r, g, b),
                     alpha,

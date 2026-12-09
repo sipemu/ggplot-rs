@@ -22,6 +22,8 @@
 //! Labels as R's format() (#567), side legends centred (#566) and
 //! facet_wrap's wrap_dims layout (#565) changed them again.
 //!
+//! Point `size` in ggplot2's units (#571) changed the point cases again.
+//!
 //! `all_positive_stack`'s hash changed under #169 (0.24): see that case's
 //! own data-fn comment below and CHANGELOG's `[0.24.0]` entry — a
 //! documented follow-up, not a regression.
@@ -202,12 +204,12 @@ fn ncol_truncates_data() -> Cols {
 
 fn expected() -> Vec<(&'static str, u64)> {
     vec![
-        ("dodge_facet", 0x7f6f0abc16d8ff8f /* #410 key glyph */),
+        ("dodge_facet", 0x71036cdc84c37dc1 /* #410 key glyph */),
         (
             "dodge_single_panel",
-            0xd92a99fe0a9a95f9, /* #410 key glyph */
+            0xb20f49ac49adbeaa, /* #410 key glyph */
         ),
-        ("jitter_facet", 0xd54e4af0711dcd1f),
+        ("jitter_facet", 0xc28468829afb0319),
         (
             "stack_mixed_sign",
             0x1985527a3afa32a1, /* #408 hue_pal default palette */
@@ -233,23 +235,23 @@ fn expected() -> Vec<(&'static str, u64)> {
         // #581: six default point shapes, with blank glyphs for levels seven and eight.
         (
             "two_discrete_guides",
-            0x71ac2f85e5c32f91, /* #408 hue_pal default palette */
+            0xb169b2ce7ec28a52, /* #408 hue_pal; #581 shapes; #571 size units */
         ),
         (
             "one_discrete_guide",
-            0x6433577ba73e9033, /* #408 hue_pal default palette */
+            0x753fc71c8d53c299, /* #408 hue_pal default palette */
         ),
         (
             "ncol_fits",
-            0xe5adfa802bdf6777, /* #408 hue_pal default palette */
+            0x8e4bd39cb4e97523, /* #408 hue_pal default palette */
         ),
         (
             "ncol_reduces",
-            0xa3e18d377a1dace1, /* #408 hue_pal default palette */
+            0x9e45827c9142ef31, /* #408 hue_pal default palette */
         ),
         (
             "ncol_truncates",
-            0x1c0a7c289cc6fe0a, /* #408 hue_pal default palette */
+            0x1d3198b77488d9de, /* #408 hue_pal default palette */
         ),
     ]
 }

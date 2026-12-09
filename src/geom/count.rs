@@ -25,8 +25,9 @@ impl Default for GeomCount {
         GeomCount {
             color: (50, 50, 50),
             alpha: 0.7,
-            min_size: 2.0,
-            max_size: 12.0,
+            // scale_size()'s default range (#571)
+            min_size: 1.0,
+            max_size: 6.0,
         }
     }
 }
@@ -78,7 +79,7 @@ impl Geom for GeomCount {
 
             backend.draw_shape(
                 (px, py),
-                size,
+                super::point_radius(size),
                 &PointStyle {
                     color,
                     alpha: self.alpha,

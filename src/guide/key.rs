@@ -147,7 +147,10 @@ pub(crate) fn draw_key(
         )
     };
     match glyph {
-        KeyGlyph::Point => point(backend, props.size.unwrap_or(s / 5.0).min(s / 2.0))?,
+        KeyGlyph::Point => point(
+            backend,
+            crate::geom::point_radius(props.size.unwrap_or(1.5)).min(s / 2.0),
+        )?,
         KeyGlyph::Dotplot => point(backend, s / 3.0)?,
         KeyGlyph::Path => backend.draw_line(&[at(0.1, 0.5), at(0.9, 0.5)], &line(lw))?,
         KeyGlyph::Vline | KeyGlyph::Linerange | KeyGlyph::Vpath => {
@@ -201,7 +204,10 @@ pub(crate) fn draw_key(
         }
         KeyGlyph::Pointrange => {
             backend.draw_line(&[at(0.5, 0.1), at(0.5, 0.9)], &line(lw))?;
-            point(backend, props.size.unwrap_or(s / 6.0).min(s / 3.0))?;
+            point(
+                backend,
+                crate::geom::point_radius(props.size.unwrap_or(1.0)).min(s / 3.0),
+            )?;
         }
         KeyGlyph::Text | KeyGlyph::Label => {
             if glyph == KeyGlyph::Label {

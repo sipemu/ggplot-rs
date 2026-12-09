@@ -31,6 +31,8 @@
 //! Labels as R's format() (#567), side legends centred (#566) and
 //! facet_wrap's wrap_dims layout (#565) changed them again.
 //!
+//! Point `size` in ggplot2's units (#571) changed the point cases again.
+//!
 //! Runs in every feature configuration (no polars/plotters/sf-only API), so
 //! it is part of every `cargo test` job, including `--no-default-features`
 //! and `--no-default-features --features sf`.
@@ -288,7 +290,7 @@ fn big_legend_data() -> Cols {
 /// `0xf2498f530195746b`), which is why this used to differ by feature; the
 /// self-contained `qt` now matches the `regression` (statrs) value, so every
 /// build renders the R-faithful ribbon. Documented in CHANGELOG (#414).
-const SMOOTH_HASH: u64 = 0x3b12ae7c4bb7bf23;
+const SMOOTH_HASH: u64 = 0xe1013e94b164ee9d;
 
 /// `(name, expected FNV-1a hash)`. Recorded at v0.21.0 (f5fc31e).
 /// Entries marked `#410 key glyph` changed when legend keys started drawing
@@ -299,7 +301,7 @@ const SMOOTH_HASH: u64 = 0x3b12ae7c4bb7bf23;
 /// in the commit that causes it, and add a CHANGELOG "Changed" line.
 fn expected() -> Vec<(&'static str, u64)> {
     vec![
-        ("point", 0x0a66735ef9fd7daa), // #410 key glyph
+        ("point", 0xafd845fadd626ad6), // #410 key glyph
         ("line", 0xd066eb92f1bec2b9),  // #410 key glyph
         // #411: xend / yend train the position scales (ggplot2), so the
         // segments no longer run off the panel.
@@ -315,13 +317,13 @@ fn expected() -> Vec<(&'static str, u64)> {
         // default position changed from PositionIdentity to
         // PositionStack. See the docstring above and CHANGELOG [0.24.0].
         ("area", 0xa71c7d45209c710b),
-        ("ribbon", 0x0d423ecbb41a18b1),
+        ("ribbon", 0xa40e4400334c3361),
         ("step", 0x05f1f88bfa8167ba),
         ("density", 0x6151871d8447f69b),
         ("tile", 0x2ba85ca649e4cd77),
         ("smooth_lm", SMOOTH_HASH),
         ("polar", 0x3ccd0ab2ddb8c822), // #411 polar guides (rings / spokes / labels)
-        ("facet", 0x8252f4b60364bbf7),
+        ("facet", 0x924973e136b5a61d),
         ("facet_stack", 0x9c02f91178d6f7d5), // #408 hue_pal default palette
         ("flip", 0x4766df8f6d4000b3),
         ("text", 0xe7f4c7644ef34f0b),
@@ -336,10 +338,10 @@ fn expected() -> Vec<(&'static str, u64)> {
         // default theme's `legend_text.color` is pure black, not that old
         // grey, so this plot's unmapped swatch colour changes too. See
         // CHANGELOG [Unreleased].
-        // #577: point and legend radii follow the continuous area palette.
-        ("size", 0x9b3f4c96465de8e5),
+        // #577 area palette + #571 size→radius in ggplot2 units.
+        ("size", 0x0cf313a9ea678ced),
         ("wide_axis", 0xb365bb47977d72f3),
-        ("big_legend", 0x65411fa1f52d47db), // #408 hue_pal default palette
+        ("big_legend", 0x1dfdcc0fdf3d0b25), // #408 hue_pal default palette
     ]
 }
 
