@@ -124,7 +124,7 @@ fn smooth_gam() -> Result<(), Box<dyn std::error::Error>> {
     .aes(Aes::new().x("x").y("y"))
     .geom_point()
     .geom_smooth_with(GeomSmooth::default().gam())
-    .title("GAM Smoothing (P-spline, method = \"gam\")")
+    .title("GAM Smoothing (shrinkage cubic spline, method = \"gam\")")
     .xlab("x")
     .ylab("y")
     .theme_bw()
