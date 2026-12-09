@@ -109,7 +109,8 @@ impl Stat for StatBin {
             .collect();
         let mut order: Vec<String> = Vec::new();
         let mut first_row: std::collections::HashMap<String, usize> = Default::default();
-        let mut counts: std::collections::HashMap<String, Vec<usize>> = Default::default();
+        let weights = data.column("weight");
+        let mut counts: std::collections::HashMap<String, Vec<f64>> = Default::default();
         for (i, x) in x_col.iter().enumerate() {
             let Some(v) = x.as_f64() else {
                 continue;
@@ -123,7 +124,10 @@ impl Stat for StatBin {
                 order.push(key.clone());
                 first_row.insert(key.clone(), i);
             }
-            counts.entry(key).or_insert_with(|| vec![0usize; n_bins])[bin_of(v)] += 1;
+            let weight = weights.map_or(1.0, |col| {
+                col[i].as_f64().filter(|w| !w.is_nan()).unwrap_or(0.0)
+            });
+            counts.entry(key).or_insert_with(|| vec![0.0; n_bins])[bin_of(v)] += weight;
         }
 
         // Carry every other input column (fill/color/group, and anything
@@ -140,7 +144,7 @@ impl Stat for StatBin {
         let carry: Vec<String> = data
             .column_names()
             .into_iter()
-            .filter(|n| !OUTPUT_COLS.contains(n))
+            .filter(|n| *n != "weight" && !OUTPUT_COLS.contains(n))
             .map(str::to_string)
             .collect();
 
@@ -155,18 +159,20 @@ impl Stat for StatBin {
         // instead of vanishing (ggplot2's own stat_bin behaviour).
         for key in &order {
             let group_counts = &counts[key];
-            let total = group_counts.iter().sum::<usize>() as f64;
+            let total: f64 = group_counts
+                .iter()
+                .filter(|c| !c.is_nan())
+                .map(|c| c.abs())
+                .sum();
             let first = first_row[key];
             for (i, &count) in group_counts.iter().enumerate() {
                 let bin_min = origin + i as f64 * bin_width;
                 let bin_max = bin_min + bin_width;
                 x_vals.push(Value::Float((bin_min + bin_max) / 2.0));
-                y_vals.push(Value::Float(count as f64));
-                density_vals.push(Value::Float(if total > 0.0 {
-                    count as f64 / (total * bin_width)
-                } else {
-                    0.0
-                }));
+                // R replaces missing bin sums with zero (e.g. +Inf plus -Inf).
+                let count = if count.is_nan() { 0.0 } else { count };
+                y_vals.push(Value::Float(count));
+                density_vals.push(Value::Float(count / bin_width / total));
                 xmin_vals.push(Value::Float(bin_min));
                 xmax_vals.push(Value::Float(bin_max));
                 for (c, name) in carry.iter().enumerate() {
@@ -211,6 +217,41 @@ impl Stat for StatBin {
 mod tests {
     use super::*;
     use crate::scale::ScaleSet;
+
+    #[test]
+    fn weighted_bins_match_ggplot2() {
+        let mut data = ungrouped(&[0., 0., 1., 2.]);
+        data.add_column(
+            "weight".into(),
+            vec![
+                Value::Float(2.5),
+                Value::Na,
+                Value::Integer(-4),
+                Value::Float(0.),
+            ],
+        );
+        let stat = StatBin {
+            bins: 3,
+            binwidth: None,
+        };
+        let bins = stat.compute_group(&data, &ScaleSet::new());
+        assert_eq!(
+            bins.column("count").unwrap(),
+            [2.5, -4., 0.].map(Value::Float)
+        );
+        assert_eq!(
+            bins.column("density").unwrap(),
+            [2.5 / 6.5, -4. / 6.5, 0.].map(Value::Float)
+        );
+        assert!(!bins.has_column("weight"));
+        data.add_column("weight".into(), vec![Value::Float(0.); 4]);
+        let empty = stat.compute_group(&data, &ScaleSet::new());
+        assert!(empty
+            .column("density")
+            .unwrap()
+            .iter()
+            .all(|v| v.as_f64().unwrap().is_nan()));
+    }
 
     fn ungrouped(values: &[f64]) -> DataFrame {
         let mut df = DataFrame::new();
