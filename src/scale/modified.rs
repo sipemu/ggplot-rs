@@ -6,8 +6,8 @@ use crate::aes::Aesthetic;
 use crate::data::Value;
 use crate::render::backend::{Linetype, PointShape};
 
-use super::sec_axis::SecAxis;
 use super::Scale;
+use super::sec_axis::SecAxis;
 
 /// Adjust an RGB color's lightness: `f > 0` blends toward white, `f < 0` toward
 /// black, clamped to `-1.0..=1.0`.
@@ -71,6 +71,9 @@ impl Scale for ScaleColorModified {
     }
     fn is_discrete(&self) -> bool {
         self.inner.is_discrete()
+    }
+    fn legend_keys_match_data(&self) -> bool {
+        self.inner.legend_keys_match_data()
     }
     fn map_to_color(&self, value: &Value) -> Option<(u8, u8, u8)> {
         self.inner

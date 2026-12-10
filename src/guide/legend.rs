@@ -1619,12 +1619,19 @@ fn draw_group_keys(
     (x, y, center_x, center_y): (f64, f64, f64, f64),
     swatch_size: f64,
 ) -> Result<(), RenderError> {
-    use crate::guide::key::{draw_key, KeyProps};
-    let in_group = |a: &Aesthetic| group.iter().any(|(g, _)| g == a);
+    use crate::guide::key::{KeyProps, draw_key};
     let layers: Vec<_> = guide
         .layer_keys
         .iter()
-        .filter(|k| k.aesthetics.iter().any(in_group))
+        .filter(|k| {
+            group.iter().any(|(aes, _)| {
+                k.aesthetics.contains(aes)
+                    && k.discrete_levels
+                        .iter()
+                        .find(|(a, _)| a == aes)
+                        .is_none_or(|(_, levels)| levels.contains(label))
+            })
+        })
         .collect();
     let legacy = |backend: &mut dyn DrawBackend, only: Option<&[Aesthetic]>| {
         for (member_aes, member_scale) in group {
@@ -1648,6 +1655,17 @@ fn draw_group_keys(
         }
         Ok::<(), RenderError>(())
     };
+    if layers.is_empty() {
+        return if guide
+            .layer_keys
+            .iter()
+            .any(|k| group.iter().any(|(aes, _)| k.aesthetics.contains(aes)))
+        {
+            Ok(())
+        } else {
+            legacy(backend, None)
+        };
+    }
     if layers.iter().all(|k| k.glyph.is_none()) {
         return legacy(backend, None);
     }
@@ -2792,16 +2810,18 @@ mod inside_legend_box_tests {
                 legend_position: pos,
                 ..Theme::default()
             };
-            assert!(inside_legend_box(
-                &scales,
-                &theme,
-                &plot_area,
-                &canvas,
-                &guide,
-                &suppressed,
-                &legend_plans
-            )
-            .is_none());
+            assert!(
+                inside_legend_box(
+                    &scales,
+                    &theme,
+                    &plot_area,
+                    &canvas,
+                    &guide,
+                    &suppressed,
+                    &legend_plans
+                )
+                .is_none()
+            );
         }
     }
 
@@ -2816,16 +2836,18 @@ mod inside_legend_box_tests {
         let guide = GuideLegend::default();
         let suppressed = std::collections::HashSet::new();
         let legend_plans = std::collections::HashMap::new();
-        assert!(inside_legend_box(
-            &scales,
-            &theme,
-            &plot_area,
-            &canvas,
-            &guide,
-            &suppressed,
-            &legend_plans
-        )
-        .is_none());
+        assert!(
+            inside_legend_box(
+                &scales,
+                &theme,
+                &plot_area,
+                &canvas,
+                &guide,
+                &suppressed,
+                &legend_plans
+            )
+            .is_none()
+        );
     }
 
     #[test]

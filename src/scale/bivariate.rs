@@ -214,6 +214,10 @@ impl Scale for ScaleFillBivariate {
         true
     }
 
+    fn legend_keys_match_data(&self) -> bool {
+        false
+    }
+
     fn map_to_color(&self, value: &Value) -> Option<(u8, u8, u8)> {
         let s = match value {
             Value::Str(s) => s.as_str(),

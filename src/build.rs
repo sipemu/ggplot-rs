@@ -1,4 +1,4 @@
-use crate::aes::{mapping::apply_after_stat, mapping::resolve_mappings, Aes, Aesthetic};
+use crate::aes::{Aes, Aesthetic, mapping::apply_after_stat, mapping::resolve_mappings};
 use crate::annotate::Annotation;
 use crate::coord::Coord;
 use crate::data::DataFrame;
@@ -581,6 +581,23 @@ impl PlotBuilder {
                 glyph: bl.key_glyph,
                 fill: bl.geom.key_fill(),
                 hollow: bl.geom.key_hollow(),
+                discrete_levels: crate::guide::legend::LEGEND_AESTHETICS
+                    .iter()
+                    .filter(|aes| bl.shows_legend_for(aes).is_none())
+                    .filter(|aes| {
+                        scale_set
+                            .get(aes)
+                            .is_some_and(|scale| scale.legend_keys_match_data())
+                    })
+                    .filter_map(|aes| {
+                        let values = bl.data.column(aes.col_name())?;
+                        let levels = values
+                            .iter()
+                            .map(|value| value.key_str().into_owned())
+                            .collect();
+                        Some((aes.clone(), levels))
+                    })
+                    .collect(),
                 aesthetics: crate::guide::legend::LEGEND_AESTHETICS
                     .iter()
                     .filter(|a| bl.data.has_column(a.col_name()))

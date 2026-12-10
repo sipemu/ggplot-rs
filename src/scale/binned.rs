@@ -16,8 +16,8 @@ use crate::data::Value;
 use crate::format::format_value;
 use crate::render::backend::FillPattern;
 
-use super::format::LabelFormatter;
 use super::Scale;
+use super::format::LabelFormatter;
 
 /// `ScaleFillBinned::na_key` (sipemu/ggplot-rs#269): whether the legend's
 /// "no data" key is shown.
@@ -486,6 +486,10 @@ impl Scale for ScaleFillBinned {
 
     fn is_discrete(&self) -> bool {
         true
+    }
+
+    fn legend_keys_match_data(&self) -> bool {
+        false
     }
 
     fn map_to_color(&self, value: &Value) -> Option<(u8, u8, u8)> {
