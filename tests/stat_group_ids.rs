@@ -34,7 +34,8 @@ fn numeric_ids_and_discrete_linetypes_split_stat_groups() {
     for mapping in [Aes::new().group("id"), Aes::new().linetype("category")] {
         let actual = fits(mapping);
         assert_eq!(actual.len(), 160);
-        for (series, want) in actual.chunks_exact(80).zip([10.0, 20.0]) {
+        let (a, b) = actual.split_at(80);
+        for (series, want) in [(a, 10.0), (b, 20.0)] {
             assert!(series.iter().all(|y| (y - want).abs() < 1e-9));
         }
     }
