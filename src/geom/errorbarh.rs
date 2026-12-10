@@ -103,6 +103,15 @@ impl Geom for GeomErrorbarh {
             super::set_row_extras(backend, data, i);
             let h = self.cap_height;
             let t = |p: (f64, f64)| coord.transform(p, &plot_area);
+            if xmin_col[i].is_na() || xmax_col[i].is_na() {
+                if !xmin_col[i].is_na() {
+                    backend.draw_line(&[t((nx0, ny - h)), t((nx0, ny + h))], &style)?;
+                }
+                if !xmax_col[i].is_na() {
+                    backend.draw_line(&[t((nx1, ny - h)), t((nx1, ny + h))], &style)?;
+                }
+                continue;
+            }
             // One connected polyline per bar (cap, bar, cap) so each
             // interval is a single hoverable mark.
             backend.draw_line(
