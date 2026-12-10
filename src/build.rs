@@ -1234,6 +1234,20 @@ impl PlotBuilder {
         // so we group only by facet variables, not by aesthetic groups.
         let mut group_cols = if stat.panelwise() {
             Vec::new()
+        } else if stat.name() == "identity" {
+            // The identity stat has no grouped computation. Keep the
+            // existing layer row order for rendering and position adjustments.
+            ["group", "color", "fill", "x"]
+                .into_iter()
+                .filter(|name| {
+                    working_data.column(name).is_some_and(|values| {
+                        values
+                            .iter()
+                            .any(|value| matches!(value, crate::data::Value::Str(_)))
+                    })
+                })
+                .map(str::to_owned)
+                .collect()
         } else {
             Self::detect_group_columns(&working_data)
         };
