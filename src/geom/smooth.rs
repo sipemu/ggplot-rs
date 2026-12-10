@@ -93,9 +93,8 @@ impl Geom for GeomSmooth {
         let x_scale = scales.get(&Aesthetic::X);
         let y_scale = scales.get(&Aesthetic::Y);
 
-        // If there's a color/fill aesthetic, draw separate smooths per group
-        // (or a mapped `group` alone, #507)
-        if let Some(cc) = color_col.or(fill_col).or_else(|| data.column("group")) {
+        // Style can be shared by several fitted groups.
+        if let Some(cc) = data.column("group").or(color_col).or(fill_col) {
             let mut groups: Vec<(String, Vec<usize>)> = Vec::new();
             for (i, v) in cc.iter().enumerate() {
                 let key = v.to_group_key();
