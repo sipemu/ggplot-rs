@@ -344,6 +344,45 @@ const KEEPS_DATA_ORDER: &[&str] = &[
     "flow",
 ];
 
+type XRange = (f64, f64);
+
+/// The transformed input range for each x scale a histogram can use.
+#[derive(Default)]
+struct HistogramRanges<'a> {
+    facet_var: Option<&'a str>,
+    shared: Option<XRange>,
+    by_level: indexmap::IndexMap<String, (crate::data::Value, Option<XRange>)>,
+}
+
+impl HistogramRanges<'_> {
+    fn range(&self, data: &DataFrame) -> Option<XRange> {
+        let local = self.facet_var.and_then(|var| {
+            let level = column_or_raw(data, var)?.first()?.to_group_key();
+            self.by_level.get(&level)?.1
+        });
+        match (self.shared, local) {
+            (Some((a, b)), Some((c, d))) => Some((a.min(c), b.max(d))),
+            (shared, local) => local.or(shared),
+        }
+    }
+
+    /// A layer without the scale's facet variable participates in every level.
+    /// Its stat must run separately when those panels have different breaks.
+    fn expand_unfaceted(&self, data: &mut DataFrame) {
+        let Some(var) = self.facet_var else { return };
+        if column_or_raw(data, var).is_some() || self.by_level.is_empty() || data.nrows() == 0 {
+            return;
+        }
+        let mut expanded = DataFrame::new();
+        for (value, _) in self.by_level.values() {
+            let mut panel = data.clone();
+            panel.add_column(var.to_string(), vec![value.clone(); panel.nrows()]);
+            expanded.vstack(&panel);
+        }
+        *data = expanded;
+    }
+}
+
 /// The grammar pipeline: transforms a GGPlot specification into render-ready data.
 pub struct PlotBuilder;
 
@@ -442,6 +481,20 @@ impl PlotBuilder {
             scale_set.add(s);
         }
 
+        // Histogram bins use position values from all layers sharing an x scale.
+        let histogram_ranges = layers
+            .iter()
+            .any(|layer| layer.stat.name() == "bin")
+            .then(|| {
+                Self::histogram_ranges(
+                    &layers,
+                    &plot_data,
+                    &plot_mapping,
+                    &facet,
+                    scale_set.get(&Aesthetic::X),
+                )
+            });
+
         let mut built_layers = Vec::new();
         let mut warnings: Vec<String> = plot_warnings;
 
@@ -465,6 +518,7 @@ impl PlotBuilder {
                 &mut scale_set,
                 &theme,
                 &facet,
+                histogram_ranges.as_ref(),
                 &mut warnings,
             )?;
             built_layers.push(built);
@@ -979,6 +1033,80 @@ impl PlotBuilder {
         }
     }
 
+    fn histogram_ranges<'a>(
+        layers: &[Layer],
+        plot_data: &DataFrame,
+        plot_mapping: &Aes,
+        facet: &'a Facet,
+        x_scale: Option<&dyn crate::scale::Scale>,
+    ) -> HistogramRanges<'a> {
+        if let Some(limits) = x_scale.and_then(|scale| scale.filter_limits()) {
+            return HistogramRanges {
+                shared: Some(limits),
+                ..HistogramRanges::default()
+            };
+        }
+        let facet_var = match facet {
+            Facet::Wrap {
+                var,
+                scales: FacetScales::FreeX | FacetScales::Free,
+                ..
+            } => Some(var.as_str()),
+            Facet::Grid {
+                col_var,
+                scales: FacetScales::FreeX | FacetScales::Free,
+                ..
+            } => col_var.as_deref(),
+            _ => None,
+        };
+        let mut ranges = HistogramRanges {
+            facet_var,
+            ..HistogramRanges::default()
+        };
+        for layer in layers {
+            let source = layer.data.as_ref().unwrap_or(plot_data);
+            let mut mapping = if layer.geom.inherit_aes() {
+                plot_mapping.merge(&layer.mapping)
+            } else {
+                layer.mapping.clone()
+            };
+            // Only position mappings affect training. Use the same resolver as
+            // the layer build for expressions, aliases, and unmapped columns.
+            mapping.mappings.retain(|m| {
+                let col = m.aesthetic.col_name();
+                X_FAMILY.contains(&col) || facet_var == Some(col)
+            });
+            let data = resolve_mappings(source, &mapping, &mut Vec::new());
+            let levels = facet_var.and_then(|var| column_or_raw(&data, var));
+            let columns: Vec<_> = X_FAMILY.iter().filter_map(|col| data.column(col)).collect();
+            for row in 0..data.nrows() {
+                let range = if let Some(levels) = levels {
+                    let level = &levels[row];
+                    &mut ranges
+                        .by_level
+                        .entry(level.to_group_key())
+                        .or_insert_with(|| (level.clone(), None))
+                        .1
+                } else {
+                    &mut ranges.shared
+                };
+                for column in &columns {
+                    let value = &column[row];
+                    let x = if let Some(scale) = x_scale {
+                        scale.transform(value).as_f64()
+                    } else {
+                        value.as_f64()
+                    };
+                    if let Some(x) = x.filter(|x| x.is_finite()) {
+                        *range = Some(range.map_or((x, x), |(lo, hi)| (lo.min(x), hi.max(x))));
+                    }
+                }
+            }
+        }
+        ranges
+    }
+
+    #[allow(clippy::too_many_arguments)]
     fn build_layer(
         layer: Layer,
         plot_data: &DataFrame,
@@ -986,6 +1114,7 @@ impl PlotBuilder {
         scale_set: &mut ScaleSet,
         theme: &Theme,
         facet: &Facet,
+        histogram_ranges: Option<&HistogramRanges<'_>>,
         warnings: &mut Vec<String>,
     ) -> Result<BuiltLayer, GGError> {
         let primary = theme.primary;
@@ -1215,6 +1344,11 @@ impl PlotBuilder {
         // computed stat (density/histogram) is estimated per panel, not pooled.
         let facet_vars = Self::facet_vars(facet);
 
+        let histogram_ranges = histogram_ranges.filter(|_| stat.name() == "bin");
+        if let Some(ranges) = histogram_ranges {
+            ranges.expand_unfaceted(&mut working_data);
+        }
+
         let fixed_facet_x = matches!(
             facet,
             Facet::Wrap {
@@ -1246,7 +1380,7 @@ impl PlotBuilder {
             let groups =
                 working_data.group_by(&group_cols.iter().map(|s| s.as_str()).collect::<Vec<_>>());
             stat.setup_group_size(groups.iter().map(DataFrame::nrows).max().unwrap_or(0));
-            let x_range = if fixed_facet_x && stat.panelwise() {
+            let x_range = if histogram_ranges.is_none() && fixed_facet_x && stat.panelwise() {
                 scale_set
                     .get(&Aesthetic::X)
                     .and_then(|s| s.filter_limits())
@@ -1264,7 +1398,10 @@ impl PlotBuilder {
             };
             let mut result = DataFrame::new();
             for group in groups {
-                let mut computed = stat.compute_panel(&group, scale_set, x_range);
+                let range = histogram_ranges
+                    .and_then(|ranges| ranges.range(&group))
+                    .or(x_range);
+                let mut computed = stat.compute_panel(&group, scale_set, range);
                 let n = computed.nrows();
                 if n > 0 {
                     // the group's own columns (a facet, and the colour / fill
@@ -1286,6 +1423,8 @@ impl PlotBuilder {
                 result.vstack(&computed);
             }
             result
+        } else if let Some(ranges) = histogram_ranges {
+            stat.compute_panel(&working_data, scale_set, ranges.range(&working_data))
         } else {
             stat.compute_group(&working_data, scale_set)
         };
