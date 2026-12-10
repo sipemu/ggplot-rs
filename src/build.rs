@@ -1,4 +1,4 @@
-use crate::aes::{Aes, Aesthetic, mapping::apply_after_stat, mapping::resolve_mappings};
+use crate::aes::{mapping::apply_after_stat, mapping::resolve_mappings, Aes, Aesthetic};
 use crate::annotate::Annotation;
 use crate::coord::Coord;
 use crate::data::DataFrame;
