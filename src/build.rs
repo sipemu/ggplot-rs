@@ -1,4 +1,4 @@
-use crate::aes::{mapping::apply_after_stat, mapping::resolve_mappings, Aes, Aesthetic};
+use crate::aes::{Aes, Aesthetic, mapping::apply_after_stat, mapping::resolve_mappings};
 use crate::annotate::Annotation;
 use crate::coord::Coord;
 use crate::data::DataFrame;
@@ -350,14 +350,15 @@ pub struct PlotBuilder;
 impl PlotBuilder {
     pub fn build(plot: GGPlot) -> Result<BuiltPlot, GGError> {
         let GGPlot {
-            data: plot_data,
+            data: mut plot_data,
             mapping: plot_mapping,
-            layers,
+            mut layers,
             scales: user_scales,
             mut coord,
             theme,
             labels,
             facet,
+            facet_column_vars,
             facet_axes,
             annotations,
             bands,
@@ -405,6 +406,19 @@ impl PlotBuilder {
         for layer in &layers {
             if let Some(d) = &layer.data {
                 d.validate()?;
+            }
+        }
+
+        if !facet_column_vars.is_empty() {
+            if let Facet::Grid {
+                col_var: Some(name),
+                ..
+            } = &facet
+            {
+                Self::add_facet_column(&mut plot_data, name, &facet_column_vars);
+                for data in layers.iter_mut().filter_map(|layer| layer.data.as_mut()) {
+                    Self::add_facet_column(data, name, &facet_column_vars);
+                }
             }
         }
 
@@ -701,6 +715,23 @@ impl PlotBuilder {
             Self::retain_rows(data, &keep);
         }
         removed
+    }
+
+    fn add_facet_column(data: &mut DataFrame, name: &str, vars: &[String]) {
+        let Some(columns) = vars
+            .iter()
+            .map(|var| data.column(var))
+            .collect::<Option<Vec<_>>>()
+        else {
+            return;
+        };
+        let values = (0..data.nrows())
+            .map(|row| {
+                let parts: Vec<_> = columns.iter().map(|col| col[row].to_group_key()).collect();
+                crate::data::Value::Str(parts.join(" . "))
+            })
+            .collect();
+        data.add_column(name.to_string(), values);
     }
 
     /// The column name(s) a facet splits on, if any.

@@ -4,11 +4,11 @@ use plotters::prelude::IntoDrawingArea;
 use crate::aes::Aes;
 use crate::annotate::Annotation;
 use crate::build::PlotBuilder;
+use crate::coord::Coord;
 use crate::coord::cartesian::CoordCartesian;
 use crate::coord::fixed::CoordFixed;
 use crate::coord::flip::CoordFlip;
 use crate::coord::polar::CoordPolar;
-use crate::coord::Coord;
 use crate::data::{DataFrame, GGData, Value};
 use crate::facet::{Facet, FacetLabeller, FacetScales, FacetSpace};
 use crate::geom::area::GeomArea;
@@ -22,8 +22,8 @@ use crate::geom::count::GeomCount;
 use crate::geom::crossbar::GeomCrossbar;
 use crate::geom::curve::GeomCurve;
 use crate::geom::density::GeomDensity;
-use crate::geom::density2d::GeomDensity2d;
 use crate::geom::density_ridges::GeomDensityRidges;
+use crate::geom::density2d::GeomDensity2d;
 use crate::geom::dotplot::GeomDotplot;
 use crate::geom::errorbar::GeomErrorbar;
 use crate::geom::freqpoly::GeomFreqpoly;
@@ -50,14 +50,14 @@ use crate::geom::tile::GeomTile;
 use crate::geom::violin::GeomViolin;
 use crate::geom::{Geom, GeomParams};
 use crate::position::Position;
+use crate::render::RenderError;
 use crate::render::layout::PlotLayout;
 #[cfg(all(feature = "plotters", not(target_arch = "wasm32")))]
 use crate::render::plotters_backend::PlottersAdapter;
 use crate::render::renderer::PlotRenderer;
-use crate::render::RenderError;
+use crate::scale::Scale;
 use crate::scale::continuous::ScaleContinuous;
 use crate::scale::transform::ScaleTransform;
-use crate::scale::Scale;
 use crate::stat::Stat;
 use crate::theme::Theme;
 
@@ -108,6 +108,7 @@ pub struct GGPlot {
     pub(crate) theme: Theme,
     pub(crate) labels: Labels,
     pub(crate) facet: Facet,
+    pub(crate) facet_column_vars: Vec<String>,
     /// Which facet panels get axes (#412).
     pub(crate) facet_axes: crate::facet::FacetAxes,
     pub(crate) annotations: Vec<Annotation>,
@@ -211,6 +212,7 @@ impl GGPlot {
             theme: Theme::default(),
             labels: Labels::default(),
             facet: Facet::default(),
+            facet_column_vars: Vec::new(),
             facet_axes: crate::facet::FacetAxes::default(),
             annotations: Vec::new(),
             bands: Vec::new(),
@@ -1961,8 +1963,8 @@ impl GGPlot {
     /// optionally Monday-first weeks.
     pub fn geom_calendar_with(mut self, tile: GeomTile, monday_first: bool) -> Self {
         use crate::stat::calendar::{
-            day_number, month_boundaries, month_breaks, month_breaks_localized, weekday_labels,
-            CalendarGrid, StatCalendar, MAX_CALENDAR_YEARS,
+            CalendarGrid, MAX_CALENDAR_YEARS, StatCalendar, day_number, month_boundaries,
+            month_breaks, month_breaks_localized, weekday_labels,
         };
         let grid = self
             .mapping
@@ -3293,6 +3295,7 @@ impl GGPlot {
     }
 
     pub fn facet_grid(mut self, row: Option<&str>, col: Option<&str>) -> Self {
+        self.facet_column_vars.clear();
         self.facet = Facet::Grid {
             row_var: row.map(String::from),
             col_var: col.map(String::from),
@@ -3313,6 +3316,7 @@ impl GGPlot {
         col: Option<&str>,
         scales: FacetScales,
     ) -> Self {
+        self.facet_column_vars.clear();
         self.facet = Facet::Grid {
             row_var: row.map(String::from),
             col_var: col.map(String::from),
@@ -3331,47 +3335,18 @@ impl GGPlot {
     /// the columns become the combination of the given variables' values.
     /// Also accepts free scales + proportional `space` for full parity.
     pub fn facet_grid_multi(
-        mut self,
+        self,
         row: Option<&str>,
         cols: &[&str],
         scales: FacetScales,
         space: FacetSpace,
     ) -> Self {
-        let col_var = if cols.len() > 1 {
-            // Build a synthetic column that is the interaction of the col vars.
-            let n = self.data.nrows();
-            let mut combined = Vec::with_capacity(n);
-            for i in 0..n {
-                let parts: Vec<String> = cols
-                    .iter()
-                    .map(|c| {
-                        self.data
-                            .column(c)
-                            .and_then(|col| col.get(i))
-                            .map(|v| v.to_group_key())
-                            .unwrap_or_default()
-                    })
-                    .collect();
-                combined.push(crate::data::Value::Str(parts.join(" . ")));
-            }
-            let name = "__facet_cols__".to_string();
-            self.data.add_column(name.clone(), combined);
-            Some(name)
-        } else {
-            cols.first().map(|s| s.to_string())
-        };
-        self.facet = Facet::Grid {
-            row_var: row.map(String::from),
-            col_var,
-            scales,
-            labeller: FacetLabeller::default(),
-            space,
-            switch: crate::facet::FacetSwitch::None,
-            row_levels: None,
-            col_levels: None,
-            margins: false,
-        };
-        self
+        if cols.len() <= 1 {
+            return self.facet_grid_space(row, cols.first().copied(), scales, space);
+        }
+        let mut plot = self.facet_grid_space(row, Some("__facet_cols__"), scales, space);
+        plot.facet_column_vars = cols.iter().map(|name| (*name).to_string()).collect();
+        plot
     }
 
     /// `facet_grid` with proportional panel sizing (R's `space =`): panels are
@@ -3383,6 +3358,7 @@ impl GGPlot {
         scales: FacetScales,
         space: FacetSpace,
     ) -> Self {
+        self.facet_column_vars.clear();
         self.facet = Facet::Grid {
             row_var: row.map(String::from),
             col_var: col.map(String::from),
@@ -3403,6 +3379,7 @@ impl GGPlot {
         col: Option<&str>,
         labeller: FacetLabeller,
     ) -> Self {
+        self.facet_column_vars.clear();
         self.facet = Facet::Grid {
             row_var: row.map(String::from),
             col_var: col.map(String::from),
