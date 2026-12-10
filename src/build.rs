@@ -1,4 +1,4 @@
-use crate::aes::{mapping::apply_after_stat, mapping::resolve_mappings, Aes, Aesthetic};
+use crate::aes::{Aes, Aesthetic, mapping::apply_after_stat, mapping::resolve_mappings};
 use crate::annotate::Annotation;
 use crate::coord::Coord;
 use crate::data::DataFrame;
@@ -596,7 +596,13 @@ impl PlotBuilder {
             Facet::Grid { scales, .. } => scales.clone(),
             Facet::None => FacetScales::Fixed,
         };
-        let panel_scales = Self::compute_panel_scales(&facet_scales_mode, &panels_data, &scale_set);
+        let panel_scales = Self::compute_panel_scales(
+            &facet_scales_mode,
+            matches!(&facet, Facet::Grid { .. }),
+            &panels,
+            &panels_data,
+            &scale_set,
+        );
 
         Ok(BuiltPlot {
             layers: built_layers,
@@ -1614,9 +1620,11 @@ impl PlotBuilder {
     }
 
     /// Compute per-panel scale sets for free facet scales.
-    /// For each panel, clones the base scale set, resets freed axes, and retrains on panel data.
+    /// Wrap trains each free axis per panel. Grid shares x by column and y by row.
     fn compute_panel_scales(
         facet_scales: &FacetScales,
+        is_grid: bool,
+        panels: &[Panel],
         panels_data: &[Vec<DataFrame>],
         base_scales: &ScaleSet,
     ) -> Vec<ScaleSet> {
@@ -1626,6 +1634,38 @@ impl PlotBuilder {
 
         let free_x = matches!(facet_scales, FacetScales::FreeX | FacetScales::Free);
         let free_y = matches!(facet_scales, FacetScales::FreeY | FacetScales::Free);
+
+        if is_grid {
+            let x_scales = free_x
+                .then(|| {
+                    Self::train_grid_axis(Aesthetic::X, X_FAMILY, panels, panels_data, base_scales)
+                })
+                .flatten();
+            let y_scales = free_y
+                .then(|| {
+                    Self::train_grid_axis(
+                        Aesthetic::Y,
+                        &["y", "ymin", "ymax", "yend", "yintercept"],
+                        panels,
+                        panels_data,
+                        base_scales,
+                    )
+                })
+                .flatten();
+            return panels
+                .iter()
+                .map(|panel| {
+                    let mut scales = base_scales.clone();
+                    if let Some(x) = &x_scales {
+                        scales.add(x[panel.col].clone_box());
+                    }
+                    if let Some(y) = &y_scales {
+                        scales.add(y[panel.row].clone_box());
+                    }
+                    scales
+                })
+                .collect();
+        }
 
         panels_data
             .iter()
@@ -1676,6 +1716,46 @@ impl PlotBuilder {
                 panel_set
             })
             .collect()
+    }
+
+    fn train_grid_axis(
+        axis: Aesthetic,
+        columns: &[&str],
+        panels: &[Panel],
+        panels_data: &[Vec<DataFrame>],
+        base_scales: &ScaleSet,
+    ) -> Option<Vec<Box<dyn crate::scale::Scale>>> {
+        let base = base_scales.get(&axis)?;
+        let scale_index = |panel: &Panel| {
+            if axis == Aesthetic::X {
+                panel.col
+            } else {
+                panel.row
+            }
+        };
+        let num_scales = panels.iter().map(scale_index).max()? + 1;
+        let mut scales: Vec<_> = (0..num_scales)
+            .map(|_| {
+                let mut scale = base.clone_box();
+                scale.reset_training();
+                scale
+            })
+            .collect();
+        for (panel, layers) in panels.iter().zip(panels_data) {
+            let scale = &mut scales[scale_index(panel)];
+            for layer in layers {
+                for &column in columns {
+                    if let Some(values) = layer.column(column) {
+                        if column.ends_with("intercept") {
+                            train_intercepts(scale, values);
+                        } else {
+                            scale.train(values);
+                        }
+                    }
+                }
+            }
+        }
+        Some(scales)
     }
 
     /// Compute which aesthetics should be suppressed from the legend.
