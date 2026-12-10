@@ -59,18 +59,21 @@ impl Stat for StatBoxplot {
         let lower_fence = q1 - coef * iqr;
         let upper_fence = q3 + coef * iqr;
 
-        // Whiskers extend to most extreme non-outlier
+        // Include the hinges in the whiskers' range even when the nearest
+        // inlier is inside the box.
         let ymin = values
             .iter()
             .find(|&&v| v >= lower_fence)
             .copied()
-            .unwrap_or(q1);
+            .unwrap_or(q1)
+            .min(q1);
         let ymax = values
             .iter()
             .rev()
             .find(|&&v| v <= upper_fence)
             .copied()
-            .unwrap_or(q3);
+            .unwrap_or(q3)
+            .max(q3);
 
         // Outliers
         let outliers: Vec<f64> = values
