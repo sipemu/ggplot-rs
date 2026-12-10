@@ -106,7 +106,9 @@ impl Stat for StatBin {
         // ggplot2's default bins are right-closed: (a, b]. A point on a
         // boundary falls in the lower bin.
         let bin_of = |v: f64| -> usize {
-            let raw = ((v - origin) / bin_width).ceil() as i64 - 1;
+            // ggplot2 extends right-closed breaks by 1e-8 of a bin width
+            // when assigning values, while keeping the reported edges exact.
+            let raw = (((v - origin) / bin_width) - 1e-8).ceil() as i64 - 1;
             raw.clamp(0, n_bins as i64 - 1) as usize
         };
 
@@ -240,6 +242,26 @@ impl Stat for StatBin {
 mod tests {
     use super::*;
     use crate::scale::ScaleSet;
+
+    #[test]
+    fn right_closed_bins_tolerate_roundoff_relative_to_bin_width() {
+        for width in [1., 100.] {
+            for (offset, expected) in [(0., [2., 1.]), (1e-10, [2., 1.]), (1e-4, [1., 2.])] {
+                let data = ungrouped(&[0., (0.5 + offset) * width, width]);
+                let out = StatBin::default()
+                    .with_binwidth(width)
+                    .compute_group(&data, &ScaleSet::new());
+                let counts: Vec<_> = out
+                    .column("count")
+                    .unwrap()
+                    .iter()
+                    .map(|v| v.as_f64().unwrap())
+                    .collect();
+                assert_eq!(counts, expected);
+                assert_eq!(out.column("xmax").unwrap()[0].as_f64(), Some(0.5 * width));
+            }
+        }
+    }
 
     #[test]
     fn weighted_bins_match_ggplot2() {
