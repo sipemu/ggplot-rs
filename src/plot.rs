@@ -4643,7 +4643,7 @@ impl GGPlot {
         let pa = layout.plot_area.clone();
         let mut marks = Probe::new(pa.clone(), total.clone());
         for layer in built.layers.iter().filter(|l| l.data.nrows() > 0) {
-            let _ = layer.geom.draw(
+            let _ = layer.draw(
                 &layer.data,
                 built.coord.as_ref(),
                 &built.scales,

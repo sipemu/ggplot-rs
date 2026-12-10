@@ -218,7 +218,7 @@ impl PlotRenderer {
         }
         for layer in built.layers.iter().filter(|l| l.data.nrows() > 0) {
             backend.set_mark_geom(Some(layer.geom.name()));
-            let drawn = layer.geom.draw(
+            let drawn = layer.draw(
                 &layer.data,
                 built.coord.as_ref(),
                 &built.scales,
@@ -1233,7 +1233,7 @@ impl PlotRenderer {
                         };
                         let geom = &built.layers[li].geom;
                         panel_backend.set_mark_geom(Some(geom.name()));
-                        let drawn = geom.draw(
+                        let drawn = built.layers[li].draw(
                             layer_data,
                             built.coord.as_ref(),
                             panel_scale_set,
@@ -1283,7 +1283,7 @@ impl PlotRenderer {
                 };
                 let geom = &built.layers[li].geom;
                 band_backend.set_mark_geom(Some(geom.name()));
-                let drawn = geom.draw(
+                let drawn = built.layers[li].draw(
                     data,
                     built.coord.as_ref(),
                     &built.scales,
