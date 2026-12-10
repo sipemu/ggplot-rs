@@ -4,11 +4,11 @@ use plotters::prelude::IntoDrawingArea;
 use crate::aes::Aes;
 use crate::annotate::Annotation;
 use crate::build::PlotBuilder;
-use crate::coord::Coord;
 use crate::coord::cartesian::CoordCartesian;
 use crate::coord::fixed::CoordFixed;
 use crate::coord::flip::CoordFlip;
 use crate::coord::polar::CoordPolar;
+use crate::coord::Coord;
 use crate::data::{DataFrame, GGData, Value};
 use crate::facet::{Facet, FacetLabeller, FacetScales, FacetSpace};
 use crate::geom::area::GeomArea;
@@ -22,8 +22,8 @@ use crate::geom::count::GeomCount;
 use crate::geom::crossbar::GeomCrossbar;
 use crate::geom::curve::GeomCurve;
 use crate::geom::density::GeomDensity;
-use crate::geom::density_ridges::GeomDensityRidges;
 use crate::geom::density2d::GeomDensity2d;
+use crate::geom::density_ridges::GeomDensityRidges;
 use crate::geom::dotplot::GeomDotplot;
 use crate::geom::errorbar::GeomErrorbar;
 use crate::geom::freqpoly::GeomFreqpoly;
@@ -50,14 +50,14 @@ use crate::geom::tile::GeomTile;
 use crate::geom::violin::GeomViolin;
 use crate::geom::{Geom, GeomParams};
 use crate::position::Position;
-use crate::render::RenderError;
 use crate::render::layout::PlotLayout;
 #[cfg(all(feature = "plotters", not(target_arch = "wasm32")))]
 use crate::render::plotters_backend::PlottersAdapter;
 use crate::render::renderer::PlotRenderer;
-use crate::scale::Scale;
+use crate::render::RenderError;
 use crate::scale::continuous::ScaleContinuous;
 use crate::scale::transform::ScaleTransform;
+use crate::scale::Scale;
 use crate::stat::Stat;
 use crate::theme::Theme;
 
@@ -1963,8 +1963,8 @@ impl GGPlot {
     /// optionally Monday-first weeks.
     pub fn geom_calendar_with(mut self, tile: GeomTile, monday_first: bool) -> Self {
         use crate::stat::calendar::{
-            CalendarGrid, MAX_CALENDAR_YEARS, StatCalendar, day_number, month_boundaries,
-            month_breaks, month_breaks_localized, weekday_labels,
+            day_number, month_boundaries, month_breaks, month_breaks_localized, weekday_labels,
+            CalendarGrid, StatCalendar, MAX_CALENDAR_YEARS,
         };
         let grid = self
             .mapping
