@@ -3,10 +3,10 @@
 //! or per layer (`GGPlot::key_glyph`), and several layers drawn into one key.
 
 use crate::aes::Aesthetic;
-use crate::render::RenderError;
 use crate::render::backend::{
     DrawBackend, LineStyle, Linetype, PointShape, PointStyle, RectStyle, TextAnchor, TextStyle,
 };
+use crate::render::RenderError;
 
 /// The picture a layer draws in a legend key (ggplot2's `key_glyph =`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

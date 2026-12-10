@@ -16,8 +16,8 @@ use crate::data::Value;
 use crate::format::format_value;
 use crate::render::backend::FillPattern;
 
-use super::Scale;
 use super::format::LabelFormatter;
+use super::Scale;
 
 /// `ScaleFillBinned::na_key` (sipemu/ggplot-rs#269): whether the legend's
 /// "no data" key is shown.

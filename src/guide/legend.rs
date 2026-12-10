@@ -1619,7 +1619,7 @@ fn draw_group_keys(
     (x, y, center_x, center_y): (f64, f64, f64, f64),
     swatch_size: f64,
 ) -> Result<(), RenderError> {
-    use crate::guide::key::{KeyProps, draw_key};
+    use crate::guide::key::{draw_key, KeyProps};
     let layers: Vec<_> = guide
         .layer_keys
         .iter()
@@ -2810,18 +2810,16 @@ mod inside_legend_box_tests {
                 legend_position: pos,
                 ..Theme::default()
             };
-            assert!(
-                inside_legend_box(
-                    &scales,
-                    &theme,
-                    &plot_area,
-                    &canvas,
-                    &guide,
-                    &suppressed,
-                    &legend_plans
-                )
-                .is_none()
-            );
+            assert!(inside_legend_box(
+                &scales,
+                &theme,
+                &plot_area,
+                &canvas,
+                &guide,
+                &suppressed,
+                &legend_plans
+            )
+            .is_none());
         }
     }
 
@@ -2836,18 +2834,16 @@ mod inside_legend_box_tests {
         let guide = GuideLegend::default();
         let suppressed = std::collections::HashSet::new();
         let legend_plans = std::collections::HashMap::new();
-        assert!(
-            inside_legend_box(
-                &scales,
-                &theme,
-                &plot_area,
-                &canvas,
-                &guide,
-                &suppressed,
-                &legend_plans
-            )
-            .is_none()
-        );
+        assert!(inside_legend_box(
+            &scales,
+            &theme,
+            &plot_area,
+            &canvas,
+            &guide,
+            &suppressed,
+            &legend_plans
+        )
+        .is_none());
     }
 
     #[test]

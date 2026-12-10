@@ -6,8 +6,8 @@ use crate::aes::Aesthetic;
 use crate::data::Value;
 use crate::render::backend::{Linetype, PointShape};
 
-use super::Scale;
 use super::sec_axis::SecAxis;
+use super::Scale;
 
 /// Adjust an RGB color's lightness: `f > 0` blends toward white, `f < 0` toward
 /// black, clamped to `-1.0..=1.0`.
