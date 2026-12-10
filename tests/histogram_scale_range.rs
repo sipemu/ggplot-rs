@@ -130,3 +130,22 @@ fn other_layer_position_expressions_train_the_transformed_range() {
     assert_eq!(values(&plot, 0, "x"), [0., 1., 2.]);
     assert_eq!(values(&plot, 0, "count"), [2., 1., 0.]);
 }
+
+#[test]
+fn reference_line_trains_bins_without_inheriting_the_histogram_mapping() {
+    let plot = GGPlot::new(vec![(
+        "sample".into(),
+        [0., 1., 2.].map(Value::Float).to_vec(),
+    )])
+    .aes(Aes::new().x("sample"))
+    .geom_histogram_with(GeomHistogram::default().with_bins(3))
+    .geom_vline_aes(Aes::new().xintercept("threshold"))
+    .layer_data(vec![
+        ("threshold".into(), vec![Value::Float(12.)]),
+        ("sample".into(), vec![Value::Float(1000.)]),
+    ])
+    .build();
+    assert_eq!(values(&plot, 0, "x"), [0., 6., 12.]);
+    assert_eq!(values(&plot, 0, "count"), [3., 0., 0.]);
+    assert_eq!(values(&plot, 1, "xintercept"), [12.]);
+}
