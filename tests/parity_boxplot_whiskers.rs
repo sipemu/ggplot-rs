@@ -16,5 +16,8 @@ fn short_boxplot_whiskers_reach_at_least_the_hinges() {
     let rows = &plot.layers[0].data;
     assert_eq!(rows.column("ymin").unwrap(), [Value::Float(0.75)]);
     assert_eq!(rows.column("ymax").unwrap(), [Value::Float(2.25)]);
-    assert_eq!(rows.column("outliers").unwrap(), [Value::Str("0, 3".into())]);
+    assert_eq!(
+        rows.column("outliers").unwrap(),
+        [Value::Str("0, 3".into())]
+    );
 }
