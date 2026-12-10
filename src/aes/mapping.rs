@@ -116,6 +116,15 @@ fn is_forged_internal_name(name: &str) -> bool {
 /// `MappingStage::AfterStat` is obscure but not impossible, so it gets the
 /// same gate).
 pub fn apply_after_stat(data: &mut DataFrame, mapping: &Aes, warnings: &mut Vec<String>) {
+    apply_after_stat_from(data, mapping, warnings, None);
+}
+
+pub(crate) fn apply_after_stat_from(
+    data: &mut DataFrame,
+    mapping: &Aes,
+    warnings: &mut Vec<String>,
+    untransformed: Option<&DataFrame>,
+) {
     for m in &mapping.mappings {
         if m.stage != MappingStage::AfterStat {
             continue;
@@ -128,10 +137,11 @@ pub fn apply_after_stat(data: &mut DataFrame, mapping: &Aes, warnings: &mut Vec<
         // If the stat produced the source column, rename it to the target
         // aesthetic; otherwise evaluate `source` as an expression over the
         // stat output (e.g. after_stat_y("count / sum(count)") for proportions).
-        let values = if let Some(values) = data.column(source) {
+        let input = untransformed.unwrap_or(data);
+        let values = if let Some(values) = input.column(source) {
             Some(values.to_vec())
         } else {
-            super::expr::eval_expression(source, data)
+            super::expr::eval_expression(source, input)
         };
         if let Some(values) = values {
             // Remove existing target column if any, then add the new mapping

@@ -1,4 +1,4 @@
-use crate::aes::{mapping::apply_after_stat, mapping::resolve_mappings, Aes, Aesthetic};
+use crate::aes::{mapping::apply_after_stat_from, mapping::resolve_mappings, Aes, Aesthetic};
 use crate::annotate::Annotation;
 use crate::coord::Coord;
 use crate::data::DataFrame;
@@ -1292,7 +1292,36 @@ impl PlotBuilder {
 
         // Step 6a: Apply after_stat() mappings (rename stat-computed columns)
         // and give each one a scale detected from the values it now holds.
-        apply_after_stat(&mut working_data, &merged_mapping, warnings);
+        let after_stat = || {
+            merged_mapping
+                .mappings
+                .iter()
+                .filter(|m| m.stage == crate::aes::MappingStage::AfterStat)
+        };
+        let mut untransformed = None;
+        if after_stat().next().is_some() {
+            for (axis, columns) in [(Aesthetic::X, X_FAMILY), (Aesthetic::Y, Y_FAMILY)] {
+                let Some(transform) = scale_set.get(&axis).and_then(|s| s.stat_transform()) else {
+                    continue;
+                };
+                let input = untransformed.get_or_insert_with(|| working_data.clone());
+                for &name in columns.iter().filter(|name| !raw_unmapped.contains(name)) {
+                    if let Some(values) = input.column_mut(name) {
+                        for v in values {
+                            if let Some(n) = v.as_f64() {
+                                *v = crate::data::Value::Float(transform.inverse(n));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        apply_after_stat_from(
+            &mut working_data,
+            &merged_mapping,
+            warnings,
+            untransformed.as_ref(),
+        );
         for m in &merged_mapping.mappings {
             if m.stage == crate::aes::MappingStage::AfterStat {
                 scale_set.ensure_scale(&m.aesthetic, &working_data);
@@ -1305,18 +1334,16 @@ impl PlotBuilder {
         // as ggplot2's `map_statistic` does. Without this, `scale_y_log10`
         // read a count of 30 as 10^30. A zero count becomes NaN and is
         // dropped below (log of 0), like ggplot2's non-finite removal.
-        let y_after_stat = merged_mapping
-            .mappings
-            .iter()
-            .any(|m| m.stage == crate::aes::MappingStage::AfterStat && m.aesthetic == Aesthetic::Y);
         let y_computed = stat.computed_y() && !pre_stat_columns.iter().any(|c| c == "y");
-        if y_after_stat || y_computed {
-            if let (Some(scale), Some(col)) =
-                (scale_set.get(&Aesthetic::Y), working_data.column("y"))
-            {
-                if let Some(transformed) = transform_column(scale, col) {
-                    if let Some(col_mut) = working_data.column_mut("y") {
-                        *col_mut = transformed;
+        for axis in [Aesthetic::X, Aesthetic::Y] {
+            let mapped = after_stat().any(|m| m.aesthetic == axis);
+            if mapped || (axis == Aesthetic::Y && y_computed) {
+                let name = axis.col_name();
+                if let (Some(scale), Some(col)) =
+                    (scale_set.get(&axis), working_data.column_mut(name))
+                {
+                    if let Some(transformed) = transform_column(scale, col) {
+                        *col = transformed;
                     }
                 }
             }
