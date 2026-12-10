@@ -199,7 +199,7 @@ fn basis(x: f64, knots: &[f64], curvature: &Mat) -> Vec<f64> {
     row
 }
 
-pub(crate) fn fit(points: &[(f64, f64)]) -> Option<CubicFit> {
+pub(crate) fn fit(points: &[(f64, f64)], weights: Option<&[f64]>) -> Option<CubicFit> {
     if points.len() < 6 || points.iter().any(|(x, y)| !x.is_finite() || !y.is_finite()) {
         return None;
     }
@@ -254,7 +254,35 @@ pub(crate) fn fit(points: &[(f64, f64)]) -> Option<CubicFit> {
         z[(i, j)] = 1.;
         z[(pivot, j)] = -means[i] / means[pivot];
     }
-    let x = design.mul(&z);
+    let weight = |i| weights.map_or(1., |values| values[i]);
+    let n = weights.map_or(points.len(), |values| {
+        values.iter().filter(|&&w| w > 0.).count()
+    }) as f64;
+    let mass = weights.map_or(n, |values| values.iter().sum::<f64>());
+    if n < 2. || !mass.is_finite() {
+        return None;
+    }
+    let mut x = design.mul(&z);
+    // Keep the spline's sum-to-zero constraint in z. Separately remove the
+    // intercept from the weighted normal equations before diagonalizing.
+    let weighted_means: Option<Vec<f64>> = weights.map(|_| {
+        (0..k)
+            .map(|j| {
+                (0..design.rows)
+                    .map(|i| weight(i) * design[(i, j)])
+                    .sum::<f64>()
+                    / mass
+            })
+            .collect()
+    });
+    if let Some(means) = &weighted_means {
+        for j in 0..x.cols {
+            let center = (0..k).map(|i| means[i] * z[(i, j)]).sum::<f64>();
+            for i in 0..x.rows {
+                x[(i, j)] = weight(i).sqrt() * (x[(i, j)] - center);
+            }
+        }
+    }
     let inv_l = x.t().mul(&x).cholesky()?.lower_inverse();
     let (d, eigenvectors) = inv_l
         .mul(&z.t())
@@ -265,11 +293,36 @@ pub(crate) fn fit(points: &[(f64, f64)]) -> Option<CubicFit> {
     if d.iter().any(|v| *v <= 0. || !v.is_finite()) {
         return None;
     }
-    let transform = z.mul(&inv_l.t()).mul(&eigenvectors);
-    let u = design.mul(&transform);
-    let n = points.len() as f64;
-    let mean = points.iter().map(|p| p.1).sum::<f64>() / n;
-    let y: Vec<f64> = points.iter().map(|p| p.1 - mean).collect();
+    let mut transform = z.mul(&inv_l.t()).mul(&eigenvectors);
+    if let Some(means) = &weighted_means {
+        // The cardinal spline basis sums to one. Subtracting the same
+        // constant at each knot centers each fitted basis on the intercept.
+        for j in 0..transform.cols {
+            let center = (0..k).map(|i| means[i] * transform[(i, j)]).sum::<f64>();
+            for i in 0..k {
+                transform[(i, j)] -= center;
+            }
+        }
+    }
+    let mut u = design.mul(&transform);
+    if weights.is_some() {
+        for i in 0..u.rows {
+            for j in 0..u.cols {
+                u[(i, j)] *= weight(i).sqrt();
+            }
+        }
+    }
+    let mean = points
+        .iter()
+        .enumerate()
+        .map(|(i, p)| weight(i) * p.1)
+        .sum::<f64>()
+        / mass;
+    let y: Vec<f64> = points
+        .iter()
+        .enumerate()
+        .map(|(i, p)| weight(i).sqrt() * (p.1 - mean))
+        .collect();
     let score = u.t().mul_vec(&y);
     let residual: f64 = y
         .iter()
@@ -321,7 +374,7 @@ pub(crate) fn fit(points: &[(f64, f64)]) -> Option<CubicFit> {
     let phi = rss / (n - 1. - attenuation.iter().sum::<f64>()).max(1.);
     let mut covariance = Mat::recompose(&attenuation, &transform);
     for c in &mut covariance.data {
-        *c = (*c + 1. / n) * phi;
+        *c = (*c + 1. / mass) * phi;
     }
     Some(CubicFit {
         knots,
