@@ -5,7 +5,7 @@ use crate::scale::ScaleSet;
 use super::Stat;
 
 /// Empirical cumulative distribution function.
-/// Sorts x values and assigns y = rank / n.
+/// Assigns the cumulative share of observation weight to each distinct x.
 pub struct StatEcdf;
 
 impl Default for StatEcdf {
@@ -21,17 +21,24 @@ impl Stat for StatEcdf {
             None => return DataFrame::new(),
         };
 
-        let mut values: Vec<f64> = x_col
+        let weights = data.column("weight");
+        let mut values: Vec<(f64, f64)> = x_col
             .iter()
-            .filter_map(|v| v.as_f64())
-            .filter(|v| v.is_finite())
+            .enumerate()
+            .filter_map(|(i, value)| {
+                let x = value.as_f64().filter(|x| x.is_finite())?;
+                let weight = match weights {
+                    Some(weights) => weights[i].as_f64().filter(|w| w.is_finite()).unwrap_or(0.),
+                    None => 1.,
+                };
+                Some((x, weight))
+            })
             .collect();
-        if values.is_empty() {
+        let total: f64 = values.iter().map(|&(_, weight)| weight).sum();
+        if total == 0. || !total.is_finite() {
             return DataFrame::new();
         }
-
-        values.sort_by(|a, b| a.total_cmp(b));
-        let n = values.len() as f64;
+        values.sort_by(|a, b| a.0.total_cmp(&b.0));
 
         let mut x_vals = Vec::with_capacity(values.len() + 2);
         let mut y_vals = Vec::with_capacity(values.len() + 2);
@@ -41,19 +48,28 @@ impl Stat for StatEcdf {
         // when training, and geom_step clamps the ±Inf segments to the panel edge.
         x_vals.push(Value::Float(f64::NEG_INFINITY));
         y_vals.push(Value::Float(0.0));
-        for (i, &x) in values.iter().enumerate() {
+        let mut cumulative = 0.;
+        for (i, &(x, weight)) in values.iter().enumerate() {
+            cumulative += weight;
+            if values.get(i + 1).is_some_and(|next| next.0 == x) {
+                continue;
+            }
             x_vals.push(Value::Float(x));
-            y_vals.push(Value::Float((i + 1) as f64 / n));
+            y_vals.push(Value::Float(if i + 1 == values.len() {
+                1.
+            } else {
+                cumulative / total
+            }));
         }
         x_vals.push(Value::Float(f64::INFINITY));
         y_vals.push(Value::Float(1.0));
 
+        let nrows = x_vals.len();
         let mut result = DataFrame::new();
         result.add_column("x".to_string(), x_vals);
         result.add_column("y".to_string(), y_vals);
 
         // Carry over grouping columns
-        let nrows = values.len() + 2;
         for col_name in &["color", "fill", "group"] {
             if let Some(col) = data.column(col_name) {
                 if let Some(first) = col.first() {
