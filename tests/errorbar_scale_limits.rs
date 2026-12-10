@@ -59,3 +59,39 @@ fn scale_limits_censor_endpoints_and_coordinate_zoom_keeps_them() {
     assert_eq!(limited.matches("data-geom=\"errorbar\"").count(), 2);
     assert_eq!(stems(&zoomed), 2);
 }
+
+#[test]
+fn errorbar_caps_are_independently_censored_in_both_orientations() {
+    let vals = |values: [f64; 4]| values.into_iter().map(Value::Float).collect();
+    let plot = || {
+        GGPlot::new(vec![
+            ("slot".into(), vals([1., 2., 3., 4.])),
+            ("lo".into(), vals([1., -1., 2., -1.])),
+            ("hi".into(), vals([4., 4., 9., 9.])),
+        ])
+    };
+    let vertical = || {
+        plot()
+            .aes(Aes::new().x("slot").ymin("lo").ymax("hi"))
+            .geom_errorbar()
+            .ylim(0., 5.)
+    };
+    let horizontal = || {
+        plot()
+            .aes(Aes::new().y("slot").xmin("lo").xmax("hi"))
+            .geom_errorbarh()
+            .xlim(0., 5.)
+    };
+    let expected_low = [Value::Float(1.), Value::Na, Value::Float(2.), Value::Na];
+    let expected_high = [Value::Float(4.), Value::Float(4.), Value::Na, Value::Na];
+    let built = horizontal().build();
+    let layer = &built.layers[0].data;
+    assert_eq!(layer.column("xmin").unwrap(), &expected_low);
+    assert_eq!(layer.column("xmax").unwrap(), &expected_high);
+
+    // One full interval and two cap-only marks survive. Neither cap survives row four.
+    for (plot, glyph) in [(vertical(), "errorbar"), (horizontal(), "errorbarh")] {
+        let svg = plot.render_svg_native_with_size(576, 384).unwrap();
+        assert_eq!(svg.matches(&format!("data-geom=\"{glyph}\"")).count(), 3);
+    }
+}
