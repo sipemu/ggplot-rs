@@ -120,6 +120,15 @@ pub fn apply_after_stat(
     mapping: &Aes,
     warnings: &mut Vec<String>,
 ) -> Result<(), crate::GGError> {
+    apply_after_stat_from(data, mapping, warnings, None)
+}
+
+pub(crate) fn apply_after_stat_from(
+    data: &mut DataFrame,
+    mapping: &Aes,
+    warnings: &mut Vec<String>,
+    untransformed: Option<&DataFrame>,
+) -> Result<(), crate::GGError> {
     if data.nrows() == 0 {
         return Ok(());
     }
@@ -135,10 +144,11 @@ pub fn apply_after_stat(
         // If the stat produced the source column, rename it to the target
         // aesthetic; otherwise evaluate `source` as an expression over the
         // stat output (e.g. after_stat_y("count / sum(count)") for proportions).
-        let values = if let Some(values) = data.column(source) {
+        let input = untransformed.unwrap_or(data);
+        let values = if let Some(values) = input.column(source) {
             Some(values.to_vec())
         } else {
-            super::expr::eval_stat_expression(source, data)
+            super::expr::eval_stat_expression(source, input)
         }
         .ok_or_else(|| {
             crate::GGError::ValidationError(format!(

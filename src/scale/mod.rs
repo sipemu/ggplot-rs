@@ -116,6 +116,11 @@ pub trait Scale: Send + Sync {
         value.clone()
     }
 
+    /// Non-identity transformation to undo before evaluating computed aesthetics.
+    fn stat_transform(&self) -> Option<&transform::ScaleTransform> {
+        None
+    }
+
     /// Whether this is a discrete scale.
     fn is_discrete(&self) -> bool {
         false

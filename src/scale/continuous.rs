@@ -465,6 +465,10 @@ impl Scale for ScaleContinuous {
         self.scale_transform.transform_value(value)
     }
 
+    fn stat_transform(&self) -> Option<&ScaleTransform> {
+        (!self.scale_transform.is_identity()).then_some(&self.scale_transform)
+    }
+
     fn set_log_ticks(&mut self, on: bool) {
         self.log_ticks = on;
     }
