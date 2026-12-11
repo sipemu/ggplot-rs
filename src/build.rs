@@ -153,6 +153,7 @@ fn train_intercepts(scale: &mut Box<dyn crate::scale::Scale>, values: &[crate::d
 /// made every point transparent). Tooltip templates and facets still find
 /// them by their own name ([`column_or_raw`]).
 const STYLE_COLUMNS: &[&str] = &[
+    "group",
     "alpha",
     "color",
     "colour",
@@ -1267,6 +1268,20 @@ impl PlotBuilder {
         // so we group only by facet variables, not by aesthetic groups.
         let mut group_cols = if stat.panelwise() {
             Vec::new()
+        } else if stat.name() == "identity" {
+            // The identity stat has no grouped computation. Keep the
+            // existing layer row order for rendering and position adjustments.
+            ["group", "color", "fill", "x"]
+                .into_iter()
+                .filter(|name| {
+                    working_data.column(name).is_some_and(|values| {
+                        values
+                            .iter()
+                            .any(|value| matches!(value, crate::data::Value::Str(_)))
+                    })
+                })
+                .map(str::to_owned)
+                .collect()
         } else {
             Self::detect_group_columns(&working_data)
         };
@@ -1313,6 +1328,22 @@ impl PlotBuilder {
                         if !computed.has_column(fv) {
                             if let Some(val) = group.column(fv).and_then(|c| c.first()).cloned() {
                                 computed.add_column(fv.clone(), vec![val; n]);
+                            }
+                        }
+                    }
+                    // An explicit group can include several style values.
+                    // Carry a style only when it is constant within that group.
+                    if group.has_column("group") {
+                        for &name in STYLE_COLUMNS {
+                            if name == "group" || computed.has_column(name) {
+                                continue;
+                            }
+                            if let Some(values) = group.column(name) {
+                                if let Some(first) = values.first() {
+                                    if values.iter().all(|value| value == first) {
+                                        computed.add_column(name.into(), vec![first.clone(); n]);
+                                    }
+                                }
                             }
                         }
                     }
@@ -1848,31 +1879,37 @@ impl PlotBuilder {
     }
 
     /// Detect which columns to group by for statistics.
-    /// Checks group/color/fill plus discrete x (like R's auto-grouping by discrete x).
+    /// An explicit group overrides inferred groups.
     fn detect_group_columns(data: &DataFrame) -> Vec<String> {
         detect_group_columns(data)
     }
 }
 
-/// The columns whose discrete values split a layer's rows into aesthetic
-/// groups (`group`, `color`, `fill`, a discrete `x`). Also used by panelwise
-/// stats that regroup inside a panel ([`crate::stat::align::StatAlign`]).
+/// The columns whose values split a layer's rows into aesthetic groups.
+/// Also used by stats that regroup inside a panel.
 pub(crate) fn detect_group_columns(data: &DataFrame) -> Vec<String> {
-    let candidates = ["group", "color", "fill", "x"];
-    let mut group_cols = Vec::new();
-    for &col in &candidates {
-        if data.has_column(col) {
-            if let Some(values) = data.column(col) {
-                let is_discrete = values
-                    .iter()
-                    .any(|v| matches!(v, crate::data::Value::Str(_)));
-                if is_discrete {
-                    group_cols.push(col.to_string());
-                }
-            }
-        }
+    if data.has_column("group") {
+        return vec!["group".to_owned()];
     }
-    group_cols
+    [
+        "color",
+        "fill",
+        "x",
+        "y",
+        "linetype",
+        "shape",
+        "size",
+        "alpha",
+        "linewidth",
+        "stroke",
+    ]
+    .into_iter()
+    .filter(|name| {
+        data.column(name)
+            .is_some_and(crate::geom::support::is_discrete)
+    })
+    .map(str::to_owned)
+    .collect()
 }
 
 #[cfg(test)]
