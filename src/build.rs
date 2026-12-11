@@ -18,6 +18,8 @@ pub struct BuiltLayer {
     pub key_glyph: Option<crate::guide::key::KeyGlyph>,
     /// Per-aesthetic `show.legend` overrides.
     pub show_legend_aes: Vec<(Aesthetic, bool)>,
+    /// Color scale overrides used only when rendering this layer.
+    local_after_scale: Vec<crate::aes::AfterScaleSpec>,
 }
 
 impl BuiltLayer {
@@ -28,6 +30,31 @@ impl BuiltLayer {
             .find(|(a, _)| a == aes)
             .map(|(_, s)| *s)
             .or(self.show_legend)
+    }
+
+    pub(crate) fn draw(
+        &self,
+        data: &DataFrame,
+        coord: &dyn Coord,
+        scales: &ScaleSet,
+        theme: &Theme,
+        backend: &mut dyn crate::render::backend::DrawBackend,
+    ) -> Result<(), crate::render::RenderError> {
+        if self.local_after_scale.is_empty() {
+            return self.geom.draw(data, coord, scales, theme, backend);
+        }
+        let mut layer_scales = scales.clone();
+        for spec in &self.local_after_scale {
+            if let Some(source) = layer_scales.get(&spec.source) {
+                let modified = crate::scale::modified::ScaleColorModified::new(
+                    source.clone_box(),
+                    spec.target.clone(),
+                    spec.lightness,
+                );
+                layer_scales.add(Box::new(modified));
+            }
+        }
+        self.geom.draw(data, coord, &layer_scales, theme, backend)
     }
 }
 
@@ -591,6 +618,21 @@ impl PlotBuilder {
             }
         }
 
+        for layer in &mut built_layers {
+            layer.local_after_scale.retain(|spec| {
+                let Some(values) = layer.data.column(spec.source.col_name()) else {
+                    return false;
+                };
+                if scale_set.get(&spec.source).is_none() {
+                    return false;
+                }
+                layer
+                    .data
+                    .add_column(spec.target.col_name().to_string(), values.to_vec());
+                true
+            });
+        }
+
         // Plot-level locale for default break labels (before panel scales are
         // cloned from the base set, so free facets inherit it).
         if let Some(locale) = &locale {
@@ -633,6 +675,7 @@ impl PlotBuilder {
                 aesthetics: crate::guide::legend::LEGEND_AESTHETICS
                     .iter()
                     .filter(|a| bl.data.has_column(a.col_name()))
+                    .filter(|a| !bl.local_after_scale.iter().any(|spec| spec.target == **a))
                     .filter(|a| bl.shows_legend_for(a) != Some(false))
                     .cloned()
                     .collect(),
@@ -1487,6 +1530,7 @@ impl PlotBuilder {
                 show_legend,
                 key_glyph,
                 show_legend_aes,
+                local_after_scale: Vec::new(),
             });
         }
 
@@ -1667,6 +1711,7 @@ impl PlotBuilder {
             show_legend,
             key_glyph,
             show_legend_aes,
+            local_after_scale: layer_mapping.after_scale,
         })
     }
 

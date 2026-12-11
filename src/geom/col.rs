@@ -88,6 +88,7 @@ impl Geom for GeomCol {
             .column("y")
             .ok_or(RenderError::MissingAesthetic("y".into()))?;
         let fill_col = data.column("fill");
+        let color_col = data.column("color");
 
         let plot_area = backend.plot_area();
         let x_scale = scales.get(&Aesthetic::X);
@@ -144,7 +145,9 @@ impl Geom for GeomCol {
             };
             let style = RectStyle {
                 fill: Some((fr, fg, fb)),
-                stroke: (self.color != crate::geom::NO_OUTLINE).then_some(self.color),
+                stroke: color_col
+                    .and_then(|colors| scales.map_color(&Aesthetic::Color, &colors[i]))
+                    .or_else(|| (self.color != crate::geom::NO_OUTLINE).then_some(self.color)),
                 stroke_width: 0.5,
                 alpha: self.alpha,
                 clip: !coord.is_polar(),
