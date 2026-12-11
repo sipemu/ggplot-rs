@@ -20,7 +20,7 @@ pub struct ScaleContinuous {
     min: f64,
     max: f64,
     trained: bool,
-    filter_oob: bool,
+    limits: Option<(f64, f64)>,
     // Per-side expansion: (mult_lower, add_lower, mult_upper, add_upper).
     expand: (f64, f64, f64, f64),
     // Axis position: false = default (bottom for x, left for y), true = opposite
@@ -61,7 +61,7 @@ impl ScaleContinuous {
             min: f64::INFINITY,
             max: f64::NEG_INFINITY,
             trained: false,
-            filter_oob: false,
+            limits: None,
             n_breaks: 5,
             time: false,
             binned: None,
@@ -90,20 +90,28 @@ impl ScaleContinuous {
         self
     }
 
+    /// Limit the scale to an interval in data units.
     pub fn with_limits(mut self, min: f64, max: f64) -> Self {
-        self.min = min;
-        self.max = max;
-        self.trained = true;
-        self.filter_oob = true;
+        self.limits = Some((min, max));
+        self.reset_training();
         self
     }
 
     pub fn with_transform(mut self, transform: ScaleTransform) -> Self {
         self.scale_transform = transform;
+        if self.limits.is_some() {
+            self.reset_training();
+        }
         self
     }
 
-    /// Set custom break positions (data values where ticks appear).
+    fn transformed_limits(&self) -> Option<(f64, f64)> {
+        let (a, b) = self.limits?;
+        let a = self.scale_transform.apply(a);
+        let b = self.scale_transform.apply(b);
+        Some(if a > b { (b, a) } else { (a, b) })
+    }
+
     /// Aim for about `n` breaks (ggplot2's `n.breaks`, #408) instead of 5;
     /// the extended-Wilkinson search still picks round values.
     pub fn with_n_breaks(mut self, n: usize) -> Self {
@@ -139,6 +147,7 @@ impl ScaleContinuous {
         self
     }
 
+    /// Set custom break positions in data units.
     pub fn with_breaks(mut self, breaks: Vec<f64>) -> Self {
         self.custom_breaks = Some(breaks);
         self
@@ -294,6 +303,9 @@ impl Scale for ScaleContinuous {
     }
 
     fn train(&mut self, values: &[Value]) {
+        if self.limits.is_some() {
+            return;
+        }
         for v in values {
             if let Some(f) = v.as_f64() {
                 if f.is_finite() {
@@ -365,17 +377,15 @@ impl Scale for ScaleContinuous {
             return custom
                 .iter()
                 .enumerate()
-                .map(|(i, &v)| {
-                    let pos = self.map(&Value::Float(v));
-                    let label = if let Some(labels) = custom_labels {
-                        labels
-                            .get(i)
-                            .cloned()
-                            .unwrap_or_else(|| self.format_label(v))
-                    } else {
-                        self.format_label(self.scale_transform.inverse(v))
-                    };
-                    (pos, label)
+                .filter_map(|(i, &v)| {
+                    let transformed = self.scale_transform.apply(v);
+                    if !transformed.is_finite() {
+                        return None;
+                    }
+                    let label = custom_labels
+                        .and_then(|labels| labels.get(i).cloned())
+                        .unwrap_or_else(|| self.format_label(v));
+                    Some((self.map(&Value::Float(transformed)), label))
                 })
                 .collect();
         }
@@ -582,11 +592,7 @@ impl Scale for ScaleContinuous {
     }
 
     fn filter_limits(&self) -> Option<(f64, f64)> {
-        if self.filter_oob && self.trained {
-            Some((self.min, self.max))
-        } else {
-            None
-        }
+        self.transformed_limits()
     }
 
     fn domain(&self) -> Option<(f64, f64)> {
@@ -606,8 +612,12 @@ impl Scale for ScaleContinuous {
     }
 
     fn reset_training(&mut self) {
-        self.min = f64::INFINITY;
-        self.max = f64::NEG_INFINITY;
-        self.trained = false;
+        if let Some((min, max)) = self.transformed_limits() {
+            self.set_limits(min, max);
+        } else {
+            self.min = f64::INFINITY;
+            self.max = f64::NEG_INFINITY;
+            self.trained = false;
+        }
     }
 }

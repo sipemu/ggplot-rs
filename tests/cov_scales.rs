@@ -519,13 +519,10 @@ fn sqrt_breaks_land_on_round_linear_values_not_squares() {
 
 #[test]
 fn explicit_breaks_override_log_sqrt_round_tick_placement() {
-    // `with_breaks` must still win over the new log/sqrt break placement.
+    // Explicit breaks in data units override the automatic log breaks.
     let mut s = ScaleContinuous::new()
         .with_transform(ScaleTransform::Log10)
-        .with_breaks(vec![
-            ScaleTransform::Log10.apply(1.0),
-            ScaleTransform::Log10.apply(170.0),
-        ]);
+        .with_breaks(vec![1.0, 170.0]);
     let vals: Vec<Value> = [1.0_f64, 170.0]
         .iter()
         .map(|&v| Value::Float(ScaleTransform::Log10.apply(v)))
