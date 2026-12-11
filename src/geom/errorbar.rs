@@ -99,6 +99,15 @@ impl Geom for GeomErrorbar {
                 &ymax_col[i],
             );
             super::set_row_extras(backend, data, i);
+            if ymin_col[i].is_na() || ymax_col[i].is_na() {
+                if !ymin_col[i].is_na() {
+                    backend.draw_line(&[t((nx - c, ny_min)), t((nx + c, ny_min))], &style)?;
+                }
+                if !ymax_col[i].is_na() {
+                    backend.draw_line(&[t((nx - c, ny_max)), t((nx + c, ny_max))], &style)?;
+                }
+                continue;
+            }
             backend.draw_line(
                 &[
                     t((nx - c, ny_max)),

@@ -1586,6 +1586,27 @@ impl PlotBuilder {
             }
         }
 
+        // An error bar maps each endpoint through its position scale.
+        // Keep an in-range cap even when the other endpoint is censored.
+        let errorbar = match geom.name() {
+            "errorbar" => Some((Aesthetic::Y, ["ymin", "ymax"])),
+            "errorbarh" => Some((Aesthetic::X, ["xmin", "xmax"])),
+            _ => None,
+        };
+        if let Some((axis, endpoints)) = errorbar {
+            if let Some((lo, hi)) = scale_set.get(&axis).and_then(|s| s.filter_limits()) {
+                for endpoint in endpoints {
+                    if let Some(values) = working_data.column_mut(endpoint) {
+                        for value in values {
+                            if value.as_f64().is_some_and(|v| v < lo || v > hi) {
+                                *value = crate::data::Value::Na;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         // Step 6c: bars/histograms/area draw from a 0 baseline, so the Y scale
         // must include 0 — for stat-computed Y (count/bin) and for an explicitly
         // mapped Y alike (e.g. geom_col), matching ggplot2.
