@@ -1,7 +1,7 @@
 use crate::aes::Aesthetic;
 use crate::coord::Coord;
 use crate::data::DataFrame;
-use crate::position::identity::PositionIdentity;
+use crate::position::stack::PositionStack;
 use crate::position::Position;
 use crate::render::backend::{DrawBackend, RectStyle};
 use crate::render::RenderError;
@@ -182,7 +182,7 @@ impl Geom for GeomHistogram {
     }
 
     fn default_position(&self) -> Box<dyn Position> {
-        Box::new(PositionIdentity)
+        Box::new(PositionStack)
     }
 
     fn default_params(&self) -> GeomParams {

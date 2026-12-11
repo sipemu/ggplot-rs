@@ -104,9 +104,10 @@ impl Stat for StatBin {
             (bw, o, n)
         };
         // ggplot2's default bins are right-closed: (a, b]. A point on a
-        // boundary falls in the lower bin.
+        // boundary falls in the lower bin, as does one within R's fuzz of
+        // 1e-8 bin widths above it (#612).
         let bin_of = |v: f64| -> usize {
-            let raw = ((v - origin) / bin_width).ceil() as i64 - 1;
+            let raw = ((v - origin) / bin_width - 1e-8).ceil() as i64 - 1;
             raw.clamp(0, n_bins as i64 - 1) as usize
         };
 

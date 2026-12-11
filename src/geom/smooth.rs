@@ -93,20 +93,11 @@ impl Geom for GeomSmooth {
         let x_scale = scales.get(&Aesthetic::X);
         let y_scale = scales.get(&Aesthetic::Y);
 
-        // If there's a color/fill aesthetic, draw separate smooths per group
-        // (or a mapped `group` alone, #507)
-        if let Some(cc) = color_col.or(fill_col).or_else(|| data.column("group")) {
-            let mut groups: Vec<(String, Vec<usize>)> = Vec::new();
-            for (i, v) in cc.iter().enumerate() {
-                let key = v.to_group_key();
-                if let Some(entry) = groups.iter_mut().find(|(k, _)| k == &key) {
-                    entry.1.push(i);
-                } else {
-                    groups.push((key, vec![i]));
-                }
-            }
-
-            for (_, indices) in &groups {
+        // If there's a color/fill aesthetic or a mapped `group` (#507), draw
+        // one smooth per group — split on every discrete grouping column, so
+        // groups sharing a colour aren't joined into one path (#610).
+        if color_col.is_some() || fill_col.is_some() || data.has_column("group") {
+            for indices in &super::support::row_groups(data) {
                 let first_idx = indices[0];
 
                 // Determine colors from mapped aesthetics

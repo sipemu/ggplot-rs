@@ -133,15 +133,23 @@ pub fn apply_after_stat(data: &mut DataFrame, mapping: &Aes, warnings: &mut Vec<
         } else {
             super::expr::eval_expression(source, data)
         };
-        if let Some(values) = values {
-            // Remove existing target column if any, then add the new mapping
-            if data.has_column(&target) {
-                if let Some(col) = data.column_mut(&target) {
-                    *col = values;
-                }
-            } else {
-                data.add_column(target, values);
+        let Some(values) = values else {
+            // An unknown name (typo) must not silently leave the stat's own
+            // column in place (#620); ggplot2 stops with "object not found".
+            warnings.push(format!(
+                "after_stat({source}): not a computed variable of this layer's stat \
+                 (available: {}); mapping ignored",
+                data.column_names().join(", ")
+            ));
+            continue;
+        };
+        // Remove existing target column if any, then add the new mapping
+        if data.has_column(&target) {
+            if let Some(col) = data.column_mut(&target) {
+                *col = values;
             }
+        } else {
+            data.add_column(target, values);
         }
     }
 }
