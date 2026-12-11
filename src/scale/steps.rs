@@ -166,6 +166,10 @@ impl Scale for ScaleColorSteps {
         true
     }
 
+    fn legend_keys_match_data(&self) -> bool {
+        false
+    }
+
     fn map_to_color(&self, value: &Value) -> Option<(u8, u8, u8)> {
         if let Some(f) = value.as_f64() {
             return Some(self.bin_color(self.bin_index(f)));

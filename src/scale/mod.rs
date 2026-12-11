@@ -126,6 +126,11 @@ pub trait Scale: Send + Sync {
         false
     }
 
+    /// Whether discrete legend break labels identify levels in the input data.
+    fn legend_keys_match_data(&self) -> bool {
+        self.is_discrete()
+    }
+
     /// Map a data value to an RGB color. Default returns None.
     fn map_to_color(&self, _value: &Value) -> Option<(u8, u8, u8)> {
         None

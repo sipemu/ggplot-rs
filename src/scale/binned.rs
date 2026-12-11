@@ -488,6 +488,10 @@ impl Scale for ScaleFillBinned {
         true
     }
 
+    fn legend_keys_match_data(&self) -> bool {
+        false
+    }
+
     fn map_to_color(&self, value: &Value) -> Option<(u8, u8, u8)> {
         if matches!(value, Value::Na) {
             return Some(self.na_color);
