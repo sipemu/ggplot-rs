@@ -371,12 +371,25 @@ impl StatSmooth {
             (Some(x), Some(y)) => (x, y),
             _ => return DataFrame::new(),
         };
-        let pairs: Vec<(f64, f64)> = x_col
-            .iter()
-            .zip(y_col.iter())
-            .filter_map(|(x, y)| Some((x.as_f64()?, y.as_f64()?)))
-            .collect();
-        let Some(fit) = super::gam::fit(&pairs) else {
+        let input_weights = data.column("weight");
+        let mut pairs = Vec::new();
+        let mut weights = Vec::new();
+        for (i, (x, y)) in x_col.iter().zip(y_col).enumerate() {
+            let (Some(x), Some(y)) = (x.as_f64(), y.as_f64()) else {
+                continue;
+            };
+            if let Some(column) = input_weights {
+                match column[i].as_f64() {
+                    Some(weight) if weight.is_finite() && weight >= 0. => weights.push(weight),
+                    Some(weight) if weight.is_nan() => continue,
+                    None => continue,
+                    _ => return DataFrame::new(),
+                }
+            }
+            pairs.push((x, y));
+        }
+        let weights = input_weights.map(|_| weights.as_slice());
+        let Some(fit) = super::gam::fit(&pairs, weights) else {
             return self.compute_lm(data);
         };
 
