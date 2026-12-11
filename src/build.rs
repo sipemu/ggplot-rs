@@ -1318,7 +1318,7 @@ impl PlotBuilder {
 
         // Step 6a: Apply after_stat() mappings (rename stat-computed columns)
         // and give each one a scale detected from the values it now holds.
-        apply_after_stat(&mut working_data, &merged_mapping, warnings);
+        apply_after_stat(&mut working_data, &merged_mapping, warnings)?;
         for m in &merged_mapping.mappings {
             if m.stage == crate::aes::MappingStage::AfterStat {
                 scale_set.ensure_scale(&m.aesthetic, &working_data);

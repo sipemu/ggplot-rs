@@ -52,19 +52,16 @@ fn histogram_break_fuzz_612() {
     assert_eq!(counts(0.5), vec![2., 1.]);
 }
 
-/// #620: an unknown after_stat variable is reported, not silently ignored.
+/// #620: an unknown after_stat variable fails the build (ggplot2 errors with
+/// "object 'count_typo' not found") instead of silently keeping `count`.
 #[test]
-fn unknown_after_stat_variable_warns_620() {
-    let built = GGPlot::new(vec![("x".to_string(), f(&[1., 2., 3.]))])
+fn unknown_after_stat_variable_errors_620() {
+    let res = GGPlot::new(vec![("x".to_string(), f(&[1., 2., 3.]))])
         .aes(Aes::new().x("x").after_stat_y("count_typo"))
         .geom_histogram_with(GeomHistogram::default().with_bins(3))
-        .try_build()
-        .unwrap();
-    assert!(
-        built.warnings.iter().any(|w| w.contains("count_typo")),
-        "warnings = {:?}",
-        built.warnings
-    );
+        .try_build();
+    let err = res.err().expect("unknown after_stat column must fail the build");
+    assert!(err.to_string().contains("count_typo"), "{err}");
 
     // Valid columns and expressions still map without a warning.
     let built = GGPlot::new(vec![("x".to_string(), f(&[1., 2., 3.]))])

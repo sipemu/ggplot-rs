@@ -115,7 +115,14 @@ fn is_forged_internal_name(name: &str) -> bool {
 /// [`resolve_mappings`] (built directly and pushed with
 /// `MappingStage::AfterStat` is obscure but not impossible, so it gets the
 /// same gate).
-pub fn apply_after_stat(data: &mut DataFrame, mapping: &Aes, warnings: &mut Vec<String>) {
+pub fn apply_after_stat(
+    data: &mut DataFrame,
+    mapping: &Aes,
+    warnings: &mut Vec<String>,
+) -> Result<(), crate::GGError> {
+    if data.nrows() == 0 {
+        return Ok(());
+    }
     for m in &mapping.mappings {
         if m.stage != MappingStage::AfterStat {
             continue;
@@ -131,27 +138,20 @@ pub fn apply_after_stat(data: &mut DataFrame, mapping: &Aes, warnings: &mut Vec<
         let values = if let Some(values) = data.column(source) {
             Some(values.to_vec())
         } else {
-            super::expr::eval_expression(source, data)
-        };
-        let Some(values) = values else {
-            // An unknown name (typo) must not silently leave the stat's own
-            // column in place (#620); ggplot2 stops with "object not found".
-            warnings.push(format!(
-                "after_stat({source}): not a computed variable of this layer's stat \
-                 (available: {}); mapping ignored",
-                data.column_names().join(", ")
-            ));
-            continue;
-        };
-        // Remove existing target column if any, then add the new mapping
-        if data.has_column(&target) {
-            if let Some(col) = data.column_mut(&target) {
-                *col = values;
-            }
+            super::expr::eval_stat_expression(source, data)
+        }
+        .ok_or_else(|| {
+            crate::GGError::ValidationError(format!(
+            "cannot map after_stat({source}) to {target}: invalid expression or unknown stat column"
+        ))
+        })?;
+        if let Some(col) = data.column_mut(&target) {
+            *col = values;
         } else {
             data.add_column(target, values);
         }
     }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -204,7 +204,7 @@ mod tests {
         });
 
         let mut warnings = Vec::new();
-        apply_after_stat(&mut data, &aes, &mut warnings);
+        apply_after_stat(&mut data, &aes, &mut warnings).unwrap();
 
         assert_eq!(warnings.len(), 1);
         assert!(!data

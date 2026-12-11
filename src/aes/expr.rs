@@ -265,9 +265,28 @@ pub fn eval_expression(expr: &str, data: &DataFrame) -> Option<Vec<Value>> {
     if !references_known_column(&parsed, data) {
         return None;
     }
+    Some(eval_rows(&parsed, data))
+}
+
+/// A computed stat mapping can also be a constant, but all named columns
+/// must exist in the stat output before evaluating any rows or aggregates.
+pub(super) fn eval_stat_expression(expr: &str, data: &DataFrame) -> Option<Vec<Value>> {
+    fn has_columns(e: &Expr, data: &DataFrame) -> bool {
+        match e {
+            Expr::Num(_) => true,
+            Expr::Col(name) => data.has_column(name),
+            Expr::Neg(a) | Expr::Func(_, a) => has_columns(a, data),
+            Expr::Bin(_, a, b) => has_columns(a, data) && has_columns(b, data),
+        }
+    }
+    let parsed = parse(expr)?;
+    has_columns(&parsed, data).then(|| eval_rows(&parsed, data))
+}
+
+fn eval_rows(parsed: &Expr, data: &DataFrame) -> Vec<Value> {
     // Precompute aggregate sub-expressions once (constant across rows) so per-row
     // evaluation stays O(n) instead of O(n²) for e.g. `count / sum(count)`.
-    let folded = fold_aggregates(&parsed, data);
+    let folded = fold_aggregates(parsed, data);
     let n = data.nrows();
     let mut out = Vec::with_capacity(n);
     for row in 0..n {
@@ -276,7 +295,7 @@ pub fn eval_expression(expr: &str, data: &DataFrame) -> Option<Vec<Value>> {
             _ => Value::Na,
         });
     }
-    Some(out)
+    out
 }
 
 /// Replace every aggregate `Func` node with the scalar it evaluates to over all
