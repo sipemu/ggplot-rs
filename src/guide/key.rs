@@ -79,6 +79,9 @@ impl KeyGlyph {
 pub struct LayerKey {
     pub glyph: Option<KeyGlyph>,
     pub aesthetics: Vec<Aesthetic>,
+    /// Observed values for automatic legend entries on discrete scales.
+    /// An aesthetic absent from this list draws all of its keys.
+    pub discrete_levels: Vec<(Aesthetic, std::collections::HashSet<String>)>,
     /// The layer's constant fill and alpha ([`Geom::key_fill`](crate::geom::Geom::key_fill), #473).
     pub fill: Option<((u8, u8, u8), f64)>,
     /// The layer has no fill ([`Geom::key_hollow`](crate::geom::Geom::key_hollow)).

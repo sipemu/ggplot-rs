@@ -1,4 +1,4 @@
-use crate::aes::{mapping::apply_after_stat, mapping::resolve_mappings, Aes, Aesthetic};
+use crate::aes::{mapping::apply_after_stat_from, mapping::resolve_mappings, Aes, Aesthetic};
 use crate::annotate::Annotation;
 use crate::coord::Coord;
 use crate::data::DataFrame;
@@ -18,6 +18,8 @@ pub struct BuiltLayer {
     pub key_glyph: Option<crate::guide::key::KeyGlyph>,
     /// Per-aesthetic `show.legend` overrides.
     pub show_legend_aes: Vec<(Aesthetic, bool)>,
+    /// Color scale overrides used only when rendering this layer.
+    local_after_scale: Vec<crate::aes::AfterScaleSpec>,
 }
 
 impl BuiltLayer {
@@ -28,6 +30,31 @@ impl BuiltLayer {
             .find(|(a, _)| a == aes)
             .map(|(_, s)| *s)
             .or(self.show_legend)
+    }
+
+    pub(crate) fn draw(
+        &self,
+        data: &DataFrame,
+        coord: &dyn Coord,
+        scales: &ScaleSet,
+        theme: &Theme,
+        backend: &mut dyn crate::render::backend::DrawBackend,
+    ) -> Result<(), crate::render::RenderError> {
+        if self.local_after_scale.is_empty() {
+            return self.geom.draw(data, coord, scales, theme, backend);
+        }
+        let mut layer_scales = scales.clone();
+        for spec in &self.local_after_scale {
+            if let Some(source) = layer_scales.get(&spec.source) {
+                let modified = crate::scale::modified::ScaleColorModified::new(
+                    source.clone_box(),
+                    spec.target.clone(),
+                    spec.lightness,
+                );
+                layer_scales.add(Box::new(modified));
+            }
+        }
+        self.geom.draw(data, coord, &layer_scales, theme, backend)
     }
 }
 
@@ -153,6 +180,7 @@ fn train_intercepts(scale: &mut Box<dyn crate::scale::Scale>, values: &[crate::d
 /// made every point transparent). Tooltip templates and facets still find
 /// them by their own name ([`column_or_raw`]).
 const STYLE_COLUMNS: &[&str] = &[
+    "group",
     "alpha",
     "color",
     "colour",
@@ -344,20 +372,60 @@ const KEEPS_DATA_ORDER: &[&str] = &[
     "flow",
 ];
 
+type XRange = (f64, f64);
+
+/// The transformed input range for each x scale a histogram can use.
+#[derive(Default)]
+struct HistogramRanges<'a> {
+    facet_var: Option<&'a str>,
+    shared: Option<XRange>,
+    by_level: indexmap::IndexMap<String, (crate::data::Value, Option<XRange>)>,
+}
+
+impl HistogramRanges<'_> {
+    fn range(&self, data: &DataFrame) -> Option<XRange> {
+        let local = self.facet_var.and_then(|var| {
+            let level = column_or_raw(data, var)?.first()?.to_group_key();
+            self.by_level.get(&level)?.1
+        });
+        match (self.shared, local) {
+            (Some((a, b)), Some((c, d))) => Some((a.min(c), b.max(d))),
+            (shared, local) => local.or(shared),
+        }
+    }
+
+    /// A layer without the scale's facet variable participates in every level.
+    /// Its stat must run separately when those panels have different breaks.
+    fn expand_unfaceted(&self, data: &mut DataFrame) {
+        let Some(var) = self.facet_var else { return };
+        if column_or_raw(data, var).is_some() || self.by_level.is_empty() || data.nrows() == 0 {
+            return;
+        }
+        let mut expanded = DataFrame::new();
+        for (value, _) in self.by_level.values() {
+            let mut panel = data.clone();
+            panel.add_column(var.to_string(), vec![value.clone(); panel.nrows()]);
+            expanded.vstack(&panel);
+        }
+        *data = expanded;
+    }
+}
+
 /// The grammar pipeline: transforms a GGPlot specification into render-ready data.
 pub struct PlotBuilder;
 
 impl PlotBuilder {
     pub fn build(plot: GGPlot) -> Result<BuiltPlot, GGError> {
         let GGPlot {
-            data: plot_data,
+            data: mut plot_data,
             mapping: plot_mapping,
-            layers,
+            mut layers,
             scales: user_scales,
             mut coord,
             theme,
             labels,
             facet,
+            facet_column_vars,
             facet_axes,
             annotations,
             bands,
@@ -408,6 +476,19 @@ impl PlotBuilder {
             }
         }
 
+        if !facet_column_vars.is_empty() {
+            if let Facet::Grid {
+                col_var: Some(name),
+                ..
+            } = &facet
+            {
+                Self::add_facet_column(&mut plot_data, name, &facet_column_vars);
+                for data in layers.iter_mut().filter_map(|layer| layer.data.as_mut()) {
+                    Self::add_facet_column(data, name, &facet_column_vars);
+                }
+            }
+        }
+
         // #412: `facet_grid(margins = TRUE)` — copy the rows into "(all)"
         // levels before any stat runs, so the margin panels are computed on
         // the pooled data (as ggplot2's `reshape_add_margins`).
@@ -442,31 +523,39 @@ impl PlotBuilder {
             scale_set.add(s);
         }
 
-        // The facet columns of the data as given, before any layer drops rows
-        // (scale limits, non-finite values): ggplot2 lays out the panels from
-        // the raw data, so an emptied level keeps its panel (#611).
-        let raw_facet_data: Vec<DataFrame> = {
-            let vars = Self::facet_vars(&facet);
-            let inherits = layers.iter().any(|l| l.data.is_none());
-            let frames = layers
-                .iter()
-                .filter_map(|l| l.data.as_ref())
-                .chain(inherits.then_some(&plot_data));
-            frames
-                .map(|d| {
-                    let mut f = DataFrame::new();
-                    for v in &vars {
-                        if let Some(col) = d.column(v) {
-                            f.add_column(v.clone(), col.to_vec());
-                        }
-                    }
-                    f
-                })
-                .collect()
-        };
+        // Histogram bins use position values from all layers sharing an x scale.
+        let histogram_ranges = layers
+            .iter()
+            .any(|layer| layer.stat.name() == "bin")
+            .then(|| {
+                Self::histogram_ranges(
+                    &layers,
+                    &plot_data,
+                    &plot_mapping,
+                    &facet,
+                    scale_set.get(&Aesthetic::X),
+                )
+            });
 
         let mut built_layers = Vec::new();
         let mut warnings: Vec<String> = plot_warnings;
+
+        // A scale limit can remove every row in a panel. Discover facet
+        // levels from the inputs before limits and stats change those rows.
+        let facet_levels: std::collections::HashMap<_, _> = Self::facet_vars(&facet)
+            .into_iter()
+            .map(|var| {
+                let mut levels = indexmap::IndexSet::new();
+                for data in std::iter::once(&plot_data)
+                    .chain(layers.iter().filter_map(|layer| layer.data.as_ref()))
+                {
+                    if let Some(values) = data.column(&var) {
+                        levels.extend(values.iter().map(crate::data::Value::to_group_key));
+                    }
+                }
+                (var, levels.into_iter().collect())
+            })
+            .collect();
 
         for (li, mut layer) in layers.into_iter().enumerate() {
             // #221: a layer with `layer_svg_attr`s draws through a wrapper
@@ -488,6 +577,7 @@ impl PlotBuilder {
                 &mut scale_set,
                 &theme,
                 &facet,
+                histogram_ranges.as_ref(),
                 &mut warnings,
             )?;
             built_layers.push(built);
@@ -582,6 +672,21 @@ impl PlotBuilder {
             }
         }
 
+        for layer in &mut built_layers {
+            layer.local_after_scale.retain(|spec| {
+                let Some(values) = layer.data.column(spec.source.col_name()) else {
+                    return false;
+                };
+                if scale_set.get(&spec.source).is_none() {
+                    return false;
+                }
+                layer
+                    .data
+                    .add_column(spec.target.col_name().to_string(), values.to_vec());
+                true
+            });
+        }
+
         // Plot-level locale for default break labels (before panel scales are
         // cloned from the base set, so free facets inherit it).
         if let Some(locale) = &locale {
@@ -590,7 +695,7 @@ impl PlotBuilder {
 
         // Compute facet panels
         let (panels, panels_data) =
-            Self::compute_facets(&facet, &built_layers, &raw_facet_data, data_order);
+            Self::compute_facets(&facet, &built_layers, &facet_levels, data_order);
 
         // Compute suppressed aesthetics from show_legend flags.
         let mut suppressed_aes = Self::compute_suppressed_aes(&built_layers);
@@ -604,9 +709,27 @@ impl PlotBuilder {
                 glyph: bl.key_glyph,
                 fill: bl.geom.key_fill(),
                 hollow: bl.geom.key_hollow(),
+                discrete_levels: crate::guide::legend::LEGEND_AESTHETICS
+                    .iter()
+                    .filter(|aes| bl.shows_legend_for(aes).is_none())
+                    .filter(|aes| {
+                        scale_set
+                            .get(aes)
+                            .is_some_and(|scale| scale.legend_keys_match_data())
+                    })
+                    .filter_map(|aes| {
+                        let values = bl.data.column(aes.col_name())?;
+                        let levels = values
+                            .iter()
+                            .map(|value| value.key_str().into_owned())
+                            .collect();
+                        Some((aes.clone(), levels))
+                    })
+                    .collect(),
                 aesthetics: crate::guide::legend::LEGEND_AESTHETICS
                     .iter()
                     .filter(|a| bl.data.has_column(a.col_name()))
+                    .filter(|a| !bl.local_after_scale.iter().any(|spec| spec.target == **a))
                     .filter(|a| bl.shows_legend_for(a) != Some(false))
                     .cloned()
                     .collect(),
@@ -619,7 +742,13 @@ impl PlotBuilder {
             Facet::Grid { scales, .. } => scales.clone(),
             Facet::None => FacetScales::Fixed,
         };
-        let panel_scales = Self::compute_panel_scales(&facet_scales_mode, &panels_data, &scale_set);
+        let panel_scales = Self::compute_panel_scales(
+            &facet_scales_mode,
+            matches!(&facet, Facet::Grid { .. }),
+            &panels,
+            &panels_data,
+            &scale_set,
+        );
 
         Ok(BuiltPlot {
             layers: built_layers,
@@ -726,6 +855,23 @@ impl PlotBuilder {
         removed
     }
 
+    fn add_facet_column(data: &mut DataFrame, name: &str, vars: &[String]) {
+        let Some(columns) = vars
+            .iter()
+            .map(|var| data.column(var))
+            .collect::<Option<Vec<_>>>()
+        else {
+            return;
+        };
+        let values = (0..data.nrows())
+            .map(|row| {
+                let parts: Vec<_> = columns.iter().map(|col| col[row].to_group_key()).collect();
+                crate::data::Value::Str(parts.join(" . "))
+            })
+            .collect();
+        data.add_column(name.to_string(), values);
+    }
+
     /// The column name(s) a facet splits on, if any.
     fn facet_vars(facet: &Facet) -> Vec<String> {
         match facet {
@@ -740,7 +886,7 @@ impl PlotBuilder {
     fn compute_facets(
         facet: &Facet,
         built_layers: &[BuiltLayer],
-        raw_facet_data: &[DataFrame],
+        facet_levels: &std::collections::HashMap<String, Vec<String>>,
         data_order: bool,
     ) -> (Vec<Panel>, Vec<Vec<DataFrame>>) {
         match facet {
@@ -756,20 +902,10 @@ impl PlotBuilder {
             } => {
                 // Explicit levels (#329), else the unique values across all
                 // layers in R's sorted order (a factor's levels, #560).
-                let mut levels: Vec<String> = fixed.clone().unwrap_or_default();
-                // The raw layer data counts too: a level whose rows all fall
-                // outside the scale limits keeps its (empty) panel (#611).
-                let sources = built_layers.iter().map(|bl| &bl.data).chain(raw_facet_data);
-                for data in sources.filter(|_| fixed.is_none()) {
-                    if let Some(col) = column_or_raw(data, var) {
-                        for v in col {
-                            let key = v.to_group_key();
-                            if !levels.contains(&key) {
-                                levels.push(key);
-                            }
-                        }
-                    }
-                }
+                let mut levels = fixed
+                    .clone()
+                    .or_else(|| facet_levels.get(var).cloned())
+                    .unwrap_or_default();
                 if fixed.is_none() && !data_order {
                     crate::scale::level_order::sort_levels(&mut levels);
                 }
@@ -842,33 +978,26 @@ impl PlotBuilder {
                     }
                     l
                 };
-                let mut row_levels: Vec<String> =
-                    fixed_rows.as_ref().map(with_margin).unwrap_or_default();
-                let mut col_levels: Vec<String> =
-                    fixed_cols.as_ref().map(with_margin).unwrap_or_default();
-
-                for data in built_layers.iter().map(|bl| &bl.data).chain(raw_facet_data) {
-                    if let (Some(rv), None) = (row_var, fixed_rows) {
-                        if let Some(col) = column_or_raw(data, rv) {
-                            for v in col {
-                                let key = v.to_group_key();
-                                if !row_levels.contains(&key) {
-                                    row_levels.push(key);
-                                }
-                            }
-                        }
-                    }
-                    if let (Some(cv), None) = (col_var, fixed_cols) {
-                        if let Some(col) = column_or_raw(data, cv) {
-                            for v in col {
-                                let key = v.to_group_key();
-                                if !col_levels.contains(&key) {
-                                    col_levels.push(key);
-                                }
-                            }
-                        }
-                    }
-                }
+                let mut row_levels = fixed_rows
+                    .as_ref()
+                    .map(with_margin)
+                    .or_else(|| {
+                        row_var
+                            .as_ref()
+                            .and_then(|var| facet_levels.get(var))
+                            .cloned()
+                    })
+                    .unwrap_or_default();
+                let mut col_levels = fixed_cols
+                    .as_ref()
+                    .map(with_margin)
+                    .or_else(|| {
+                        col_var
+                            .as_ref()
+                            .and_then(|var| facet_levels.get(var))
+                            .cloned()
+                    })
+                    .unwrap_or_default();
 
                 // R's sorted order unless given (#560), the "(all)" margin
                 // last.
@@ -1005,6 +1134,80 @@ impl PlotBuilder {
         }
     }
 
+    fn histogram_ranges<'a>(
+        layers: &[Layer],
+        plot_data: &DataFrame,
+        plot_mapping: &Aes,
+        facet: &'a Facet,
+        x_scale: Option<&dyn crate::scale::Scale>,
+    ) -> HistogramRanges<'a> {
+        if let Some(limits) = x_scale.and_then(|scale| scale.filter_limits()) {
+            return HistogramRanges {
+                shared: Some(limits),
+                ..HistogramRanges::default()
+            };
+        }
+        let facet_var = match facet {
+            Facet::Wrap {
+                var,
+                scales: FacetScales::FreeX | FacetScales::Free,
+                ..
+            } => Some(var.as_str()),
+            Facet::Grid {
+                col_var,
+                scales: FacetScales::FreeX | FacetScales::Free,
+                ..
+            } => col_var.as_deref(),
+            _ => None,
+        };
+        let mut ranges = HistogramRanges {
+            facet_var,
+            ..HistogramRanges::default()
+        };
+        for layer in layers {
+            let source = layer.data.as_ref().unwrap_or(plot_data);
+            let mut mapping = if layer.geom.inherit_aes() {
+                plot_mapping.merge(&layer.mapping)
+            } else {
+                layer.mapping.clone()
+            };
+            // Only position mappings affect training. Use the same resolver as
+            // the layer build for expressions, aliases, and unmapped columns.
+            mapping.mappings.retain(|m| {
+                let col = m.aesthetic.col_name();
+                X_FAMILY.contains(&col) || facet_var == Some(col)
+            });
+            let data = resolve_mappings(source, &mapping, &mut Vec::new());
+            let levels = facet_var.and_then(|var| column_or_raw(&data, var));
+            let columns: Vec<_> = X_FAMILY.iter().filter_map(|col| data.column(col)).collect();
+            for row in 0..data.nrows() {
+                let range = if let Some(levels) = levels {
+                    let level = &levels[row];
+                    &mut ranges
+                        .by_level
+                        .entry(level.to_group_key())
+                        .or_insert_with(|| (level.clone(), None))
+                        .1
+                } else {
+                    &mut ranges.shared
+                };
+                for column in &columns {
+                    let value = &column[row];
+                    let x = if let Some(scale) = x_scale {
+                        scale.transform(value).as_f64()
+                    } else {
+                        value.as_f64()
+                    };
+                    if let Some(x) = x.filter(|x| x.is_finite()) {
+                        *range = Some(range.map_or((x, x), |(lo, hi)| (lo.min(x), hi.max(x))));
+                    }
+                }
+            }
+        }
+        ranges
+    }
+
+    #[allow(clippy::too_many_arguments)]
     fn build_layer(
         layer: Layer,
         plot_data: &DataFrame,
@@ -1012,6 +1215,7 @@ impl PlotBuilder {
         scale_set: &mut ScaleSet,
         theme: &Theme,
         facet: &Facet,
+        histogram_ranges: Option<&HistogramRanges<'_>>,
         warnings: &mut Vec<String>,
     ) -> Result<BuiltLayer, GGError> {
         let primary = theme.primary;
@@ -1241,6 +1445,11 @@ impl PlotBuilder {
         // computed stat (density/histogram) is estimated per panel, not pooled.
         let facet_vars = Self::facet_vars(facet);
 
+        let histogram_ranges = histogram_ranges.filter(|_| stat.name() == "bin");
+        if let Some(ranges) = histogram_ranges {
+            ranges.expand_unfaceted(&mut working_data);
+        }
+
         let fixed_facet_x = matches!(
             facet,
             Facet::Wrap {
@@ -1259,6 +1468,20 @@ impl PlotBuilder {
         // so we group only by facet variables, not by aesthetic groups.
         let mut group_cols = if stat.panelwise() {
             Vec::new()
+        } else if stat.name() == "identity" {
+            // The identity stat has no grouped computation. Keep the
+            // existing layer row order for rendering and position adjustments.
+            ["group", "color", "fill", "x"]
+                .into_iter()
+                .filter(|name| {
+                    working_data.column(name).is_some_and(|values| {
+                        values
+                            .iter()
+                            .any(|value| matches!(value, crate::data::Value::Str(_)))
+                    })
+                })
+                .map(str::to_owned)
+                .collect()
         } else {
             Self::detect_group_columns(&working_data)
         };
@@ -1272,7 +1495,7 @@ impl PlotBuilder {
             let groups =
                 working_data.group_by(&group_cols.iter().map(|s| s.as_str()).collect::<Vec<_>>());
             stat.setup_group_size(groups.iter().map(DataFrame::nrows).max().unwrap_or(0));
-            let x_range = if fixed_facet_x && stat.panelwise() {
+            let x_range = if histogram_ranges.is_none() && fixed_facet_x && stat.panelwise() {
                 scale_set
                     .get(&Aesthetic::X)
                     .and_then(|s| s.filter_limits())
@@ -1290,7 +1513,10 @@ impl PlotBuilder {
             };
             let mut result = DataFrame::new();
             for group in groups {
-                let mut computed = stat.compute_panel(&group, scale_set, x_range);
+                let range = histogram_ranges
+                    .and_then(|ranges| ranges.range(&group))
+                    .or(x_range);
+                let mut computed = stat.compute_panel(&group, scale_set, range);
                 let n = computed.nrows();
                 if n > 0 {
                     // the group's own columns (a facet, and the colour / fill
@@ -1308,17 +1534,64 @@ impl PlotBuilder {
                             }
                         }
                     }
+                    // An explicit group can include several style values.
+                    // Carry a style only when it is constant within that group.
+                    if group.has_column("group") {
+                        for &name in STYLE_COLUMNS {
+                            if name == "group" || computed.has_column(name) {
+                                continue;
+                            }
+                            if let Some(values) = group.column(name) {
+                                if let Some(first) = values.first() {
+                                    if values.iter().all(|value| value == first) {
+                                        computed.add_column(name.into(), vec![first.clone(); n]);
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
                 result.vstack(&computed);
             }
             result
+        } else if let Some(ranges) = histogram_ranges {
+            stat.compute_panel(&working_data, scale_set, ranges.range(&working_data))
         } else {
             stat.compute_group(&working_data, scale_set)
         };
 
         // Step 6a: Apply after_stat() mappings (rename stat-computed columns)
         // and give each one a scale detected from the values it now holds.
-        apply_after_stat(&mut working_data, &merged_mapping, warnings);
+        let after_stat = || {
+            merged_mapping
+                .mappings
+                .iter()
+                .filter(|m| m.stage == crate::aes::MappingStage::AfterStat)
+        };
+        let mut untransformed = None;
+        if after_stat().next().is_some() {
+            for (axis, columns) in [(Aesthetic::X, X_FAMILY), (Aesthetic::Y, Y_FAMILY)] {
+                let Some(transform) = scale_set.get(&axis).and_then(|s| s.stat_transform()) else {
+                    continue;
+                };
+                let input = untransformed.get_or_insert_with(|| working_data.clone());
+                for &name in columns.iter().filter(|name| !raw_unmapped.contains(name)) {
+                    if let Some(values) = input.column_mut(name) {
+                        for v in values {
+                            if let Some(n) = v.as_f64() {
+                                *v = crate::data::Value::Float(transform.inverse(n));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        apply_after_stat_from(
+            &mut working_data,
+            &merged_mapping,
+            warnings,
+            untransformed.as_ref(),
+        )?;
         for m in &merged_mapping.mappings {
             if m.stage == crate::aes::MappingStage::AfterStat {
                 scale_set.ensure_scale(&m.aesthetic, &working_data);
@@ -1331,18 +1604,16 @@ impl PlotBuilder {
         // as ggplot2's `map_statistic` does. Without this, `scale_y_log10`
         // read a count of 30 as 10^30. A zero count becomes NaN and is
         // dropped below (log of 0), like ggplot2's non-finite removal.
-        let y_after_stat = merged_mapping
-            .mappings
-            .iter()
-            .any(|m| m.stage == crate::aes::MappingStage::AfterStat && m.aesthetic == Aesthetic::Y);
         let y_computed = stat.computed_y() && !pre_stat_columns.iter().any(|c| c == "y");
-        if y_after_stat || y_computed {
-            if let (Some(scale), Some(col)) =
-                (scale_set.get(&Aesthetic::Y), working_data.column("y"))
-            {
-                if let Some(transformed) = transform_column(scale, col) {
-                    if let Some(col_mut) = working_data.column_mut("y") {
-                        *col_mut = transformed;
+        for axis in [Aesthetic::X, Aesthetic::Y] {
+            let mapped = after_stat().any(|m| m.aesthetic == axis);
+            if mapped || (axis == Aesthetic::Y && y_computed) {
+                let name = axis.col_name();
+                if let (Some(scale), Some(col)) =
+                    (scale_set.get(&axis), working_data.column_mut(name))
+                {
+                    if let Some(transformed) = transform_column(scale, col) {
+                        *col = transformed;
                     }
                 }
             }
@@ -1398,6 +1669,7 @@ impl PlotBuilder {
                 show_legend,
                 key_glyph,
                 show_legend_aes,
+                local_after_scale: Vec::new(),
             });
         }
 
@@ -1450,6 +1722,27 @@ impl PlotBuilder {
         for (col, aes) in &stat_aes {
             if working_data.has_column(col) && !raw_unmapped.contains(col) {
                 scale_set.ensure_scale(aes, &working_data);
+            }
+        }
+
+        // An error bar maps each endpoint through its position scale.
+        // Keep an in-range cap even when the other endpoint is censored.
+        let errorbar = match geom.name() {
+            "errorbar" => Some((Aesthetic::Y, ["ymin", "ymax"])),
+            "errorbarh" => Some((Aesthetic::X, ["xmin", "xmax"])),
+            _ => None,
+        };
+        if let Some((axis, endpoints)) = errorbar {
+            if let Some((lo, hi)) = scale_set.get(&axis).and_then(|s| s.filter_limits()) {
+                for endpoint in endpoints {
+                    if let Some(values) = working_data.column_mut(endpoint) {
+                        for value in values {
+                            if value.as_f64().is_some_and(|v| v < lo || v > hi) {
+                                *value = crate::data::Value::Na;
+                            }
+                        }
+                    }
+                }
             }
         }
 
@@ -1578,6 +1871,7 @@ impl PlotBuilder {
             show_legend,
             key_glyph,
             show_legend_aes,
+            local_after_scale: layer_mapping.after_scale,
         })
     }
 
@@ -1640,9 +1934,11 @@ impl PlotBuilder {
     }
 
     /// Compute per-panel scale sets for free facet scales.
-    /// For each panel, clones the base scale set, resets freed axes, and retrains on panel data.
+    /// Wrap trains each free axis per panel. Grid shares x by column and y by row.
     fn compute_panel_scales(
         facet_scales: &FacetScales,
+        is_grid: bool,
+        panels: &[Panel],
         panels_data: &[Vec<DataFrame>],
         base_scales: &ScaleSet,
     ) -> Vec<ScaleSet> {
@@ -1652,6 +1948,38 @@ impl PlotBuilder {
 
         let free_x = matches!(facet_scales, FacetScales::FreeX | FacetScales::Free);
         let free_y = matches!(facet_scales, FacetScales::FreeY | FacetScales::Free);
+
+        if is_grid {
+            let x_scales = free_x
+                .then(|| {
+                    Self::train_grid_axis(Aesthetic::X, X_FAMILY, panels, panels_data, base_scales)
+                })
+                .flatten();
+            let y_scales = free_y
+                .then(|| {
+                    Self::train_grid_axis(
+                        Aesthetic::Y,
+                        &["y", "ymin", "ymax", "yend", "yintercept"],
+                        panels,
+                        panels_data,
+                        base_scales,
+                    )
+                })
+                .flatten();
+            return panels
+                .iter()
+                .map(|panel| {
+                    let mut scales = base_scales.clone();
+                    if let Some(x) = &x_scales {
+                        scales.add(x[panel.col].clone_box());
+                    }
+                    if let Some(y) = &y_scales {
+                        scales.add(y[panel.row].clone_box());
+                    }
+                    scales
+                })
+                .collect();
+        }
 
         panels_data
             .iter()
@@ -1702,6 +2030,46 @@ impl PlotBuilder {
                 panel_set
             })
             .collect()
+    }
+
+    fn train_grid_axis(
+        axis: Aesthetic,
+        columns: &[&str],
+        panels: &[Panel],
+        panels_data: &[Vec<DataFrame>],
+        base_scales: &ScaleSet,
+    ) -> Option<Vec<Box<dyn crate::scale::Scale>>> {
+        let base = base_scales.get(&axis)?;
+        let scale_index = |panel: &Panel| {
+            if axis == Aesthetic::X {
+                panel.col
+            } else {
+                panel.row
+            }
+        };
+        let num_scales = panels.iter().map(scale_index).max()? + 1;
+        let mut scales: Vec<_> = (0..num_scales)
+            .map(|_| {
+                let mut scale = base.clone_box();
+                scale.reset_training();
+                scale
+            })
+            .collect();
+        for (panel, layers) in panels.iter().zip(panels_data) {
+            let scale = &mut scales[scale_index(panel)];
+            for layer in layers {
+                for &column in columns {
+                    if let Some(values) = layer.column(column) {
+                        if column.ends_with("intercept") {
+                            train_intercepts(scale, values);
+                        } else {
+                            scale.train(values);
+                        }
+                    }
+                }
+            }
+        }
+        Some(scales)
     }
 
     /// Compute which aesthetics should be suppressed from the legend.
@@ -1840,31 +2208,37 @@ impl PlotBuilder {
     }
 
     /// Detect which columns to group by for statistics.
-    /// Checks group/color/fill plus discrete x (like R's auto-grouping by discrete x).
+    /// An explicit group overrides inferred groups.
     fn detect_group_columns(data: &DataFrame) -> Vec<String> {
         detect_group_columns(data)
     }
 }
 
-/// The columns whose discrete values split a layer's rows into aesthetic
-/// groups (`group`, `color`, `fill`, a discrete `x`). Also used by panelwise
-/// stats that regroup inside a panel ([`crate::stat::align::StatAlign`]).
+/// The columns whose values split a layer's rows into aesthetic groups.
+/// Also used by stats that regroup inside a panel.
 pub(crate) fn detect_group_columns(data: &DataFrame) -> Vec<String> {
-    let candidates = ["group", "color", "fill", "x"];
-    let mut group_cols = Vec::new();
-    for &col in &candidates {
-        if data.has_column(col) {
-            if let Some(values) = data.column(col) {
-                let is_discrete = values
-                    .iter()
-                    .any(|v| matches!(v, crate::data::Value::Str(_)));
-                if is_discrete {
-                    group_cols.push(col.to_string());
-                }
-            }
-        }
+    if data.has_column("group") {
+        return vec!["group".to_owned()];
     }
-    group_cols
+    [
+        "color",
+        "fill",
+        "x",
+        "y",
+        "linetype",
+        "shape",
+        "size",
+        "alpha",
+        "linewidth",
+        "stroke",
+    ]
+    .into_iter()
+    .filter(|name| {
+        data.column(name)
+            .is_some_and(crate::geom::support::is_discrete)
+    })
+    .map(str::to_owned)
+    .collect()
 }
 
 #[cfg(test)]

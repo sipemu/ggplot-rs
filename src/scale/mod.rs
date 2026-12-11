@@ -116,9 +116,19 @@ pub trait Scale: Send + Sync {
         value.clone()
     }
 
+    /// Non-identity transformation to undo before evaluating computed aesthetics.
+    fn stat_transform(&self) -> Option<&transform::ScaleTransform> {
+        None
+    }
+
     /// Whether this is a discrete scale.
     fn is_discrete(&self) -> bool {
         false
+    }
+
+    /// Whether discrete legend break labels identify levels in the input data.
+    fn legend_keys_match_data(&self) -> bool {
+        self.is_discrete()
     }
 
     /// Map a data value to an RGB color. Default returns None.

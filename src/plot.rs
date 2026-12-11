@@ -108,6 +108,7 @@ pub struct GGPlot {
     pub(crate) theme: Theme,
     pub(crate) labels: Labels,
     pub(crate) facet: Facet,
+    pub(crate) facet_column_vars: Vec<String>,
     /// Which facet panels get axes (#412).
     pub(crate) facet_axes: crate::facet::FacetAxes,
     pub(crate) annotations: Vec<Annotation>,
@@ -211,6 +212,7 @@ impl GGPlot {
             theme: Theme::default(),
             labels: Labels::default(),
             facet: Facet::default(),
+            facet_column_vars: Vec::new(),
             facet_axes: crate::facet::FacetAxes::default(),
             annotations: Vec::new(),
             bands: Vec::new(),
@@ -3293,6 +3295,7 @@ impl GGPlot {
     }
 
     pub fn facet_grid(mut self, row: Option<&str>, col: Option<&str>) -> Self {
+        self.facet_column_vars.clear();
         self.facet = Facet::Grid {
             row_var: row.map(String::from),
             col_var: col.map(String::from),
@@ -3313,6 +3316,7 @@ impl GGPlot {
         col: Option<&str>,
         scales: FacetScales,
     ) -> Self {
+        self.facet_column_vars.clear();
         self.facet = Facet::Grid {
             row_var: row.map(String::from),
             col_var: col.map(String::from),
@@ -3331,47 +3335,18 @@ impl GGPlot {
     /// the columns become the combination of the given variables' values.
     /// Also accepts free scales + proportional `space` for full parity.
     pub fn facet_grid_multi(
-        mut self,
+        self,
         row: Option<&str>,
         cols: &[&str],
         scales: FacetScales,
         space: FacetSpace,
     ) -> Self {
-        let col_var = if cols.len() > 1 {
-            // Build a synthetic column that is the interaction of the col vars.
-            let n = self.data.nrows();
-            let mut combined = Vec::with_capacity(n);
-            for i in 0..n {
-                let parts: Vec<String> = cols
-                    .iter()
-                    .map(|c| {
-                        self.data
-                            .column(c)
-                            .and_then(|col| col.get(i))
-                            .map(|v| v.to_group_key())
-                            .unwrap_or_default()
-                    })
-                    .collect();
-                combined.push(crate::data::Value::Str(parts.join(" . ")));
-            }
-            let name = "__facet_cols__".to_string();
-            self.data.add_column(name.clone(), combined);
-            Some(name)
-        } else {
-            cols.first().map(|s| s.to_string())
-        };
-        self.facet = Facet::Grid {
-            row_var: row.map(String::from),
-            col_var,
-            scales,
-            labeller: FacetLabeller::default(),
-            space,
-            switch: crate::facet::FacetSwitch::None,
-            row_levels: None,
-            col_levels: None,
-            margins: false,
-        };
-        self
+        if cols.len() <= 1 {
+            return self.facet_grid_space(row, cols.first().copied(), scales, space);
+        }
+        let mut plot = self.facet_grid_space(row, Some("__facet_cols__"), scales, space);
+        plot.facet_column_vars = cols.iter().map(|name| (*name).to_string()).collect();
+        plot
     }
 
     /// `facet_grid` with proportional panel sizing (R's `space =`): panels are
@@ -3383,6 +3358,7 @@ impl GGPlot {
         scales: FacetScales,
         space: FacetSpace,
     ) -> Self {
+        self.facet_column_vars.clear();
         self.facet = Facet::Grid {
             row_var: row.map(String::from),
             col_var: col.map(String::from),
@@ -3403,6 +3379,7 @@ impl GGPlot {
         col: Option<&str>,
         labeller: FacetLabeller,
     ) -> Self {
+        self.facet_column_vars.clear();
         self.facet = Facet::Grid {
             row_var: row.map(String::from),
             col_var: col.map(String::from),
@@ -4643,7 +4620,7 @@ impl GGPlot {
         let pa = layout.plot_area.clone();
         let mut marks = Probe::new(pa.clone(), total.clone());
         for layer in built.layers.iter().filter(|l| l.data.nrows() > 0) {
-            let _ = layer.geom.draw(
+            let _ = layer.draw(
                 &layer.data,
                 built.coord.as_ref(),
                 &built.scales,

@@ -35,15 +35,36 @@ impl Stat for StatLoess {
             None => return DataFrame::new(),
         };
 
-        let pairs: Vec<(f64, f64)> = x_col
-            .iter()
-            .zip(y_col.iter())
-            .filter_map(|(x, y)| Some((x.as_f64()?, y.as_f64()?)))
-            .collect();
+        let weights = data.column("weight");
+        let mut pairs = Vec::new();
+        let mut sqrt_weights = Vec::new();
+        for (i, (x, y)) in x_col.iter().zip(y_col).enumerate() {
+            let (Some(x), Some(y)) = (x.as_f64(), y.as_f64()) else {
+                continue;
+            };
+            let weight = match weights {
+                Some(weights) => match weights[i].as_f64() {
+                    Some(weight) if weight.is_finite() && weight >= 0. => weight,
+                    Some(weight) if weight.is_nan() => continue,
+                    None => continue,
+                    _ => return DataFrame::new(),
+                },
+                None => 1.,
+            };
+            pairs.push((x, y));
+            sqrt_weights.push(weight.sqrt());
+        }
 
         if pairs.len() < 3 {
             return DataFrame::new();
         }
+
+        let max_sqrt_weight = sqrt_weights.iter().copied().fold(0., f64::max);
+        if max_sqrt_weight == 0. {
+            return DataFrame::new();
+        }
+        // Uniformly rescaling the prior weights does not change the fit.
+        sqrt_weights.iter_mut().for_each(|w| *w /= max_sqrt_weight);
 
         let n = pairs.len();
         let x_min = pairs.iter().map(|(x, _)| *x).fold(f64::INFINITY, f64::min);
@@ -55,11 +76,15 @@ impl Stat for StatLoess {
 
         // Neighbourhood size: R's loess takes floor(n · span) points.
         let k = ((self.span * n as f64).floor() as usize).max(3).min(n);
-        let ys: Vec<f64> = pairs.iter().map(|&(_, y)| y).collect();
+        let ys: Vec<f64> = pairs
+            .iter()
+            .zip(&sqrt_weights)
+            .map(|(&(_, y), w)| y * w)
+            .collect();
         let fit = |w: &[f64]| w.iter().zip(&ys).map(|(l, y)| l * y).sum::<f64>();
         // R's default surface: fits at k-d tree vertices, cubic Hermite in
         // between (loess.control(surface = "interpolate")).
-        let surface = Surface::new(&pairs, k, self.span);
+        let surface = Surface::new(&pairs, k, self.span, &sqrt_weights);
 
         // Interval (#562), as R's predict.loess(se = TRUE): each fit is a
         // linear smoother ŷ(x₀) = l(x₀)·y, so se(x₀) = s‖l(x₀)‖ with
@@ -120,13 +145,14 @@ const LOESS_EXACT_DF_MAX_N: usize = 800;
 /// at the median until they hold at most `floor(n · span · 0.2)` points),
 /// the local fit's value and slope at each vertex, and a cubic Hermite
 /// between neighbouring vertices. Each is linear in y, kept as weights.
-struct Surface {
+struct Surface<'a> {
     /// Sorted vertices with their (value, slope) weight vectors.
     vertices: Vec<(f64, Vec<f64>, Vec<f64>)>,
+    sqrt_weights: &'a [f64],
 }
 
-impl Surface {
-    fn new(pairs: &[(f64, f64)], k: usize, span: f64) -> Self {
+impl<'a> Surface<'a> {
+    fn new(pairs: &[(f64, f64)], k: usize, span: f64, sqrt_weights: &'a [f64]) -> Self {
         let n = pairs.len();
         let xs: Vec<f64> = pairs.iter().map(|&(x, _)| x).collect();
         let lo = xs.iter().cloned().fold(f64::INFINITY, f64::min);
@@ -168,11 +194,14 @@ impl Surface {
         let vertices = cuts
             .into_iter()
             .map(|v| {
-                let (val, slope) = local_weights(pairs, v, k);
+                let (val, slope) = local_weights(pairs, v, k, sqrt_weights);
                 (v, val, slope)
             })
             .collect();
-        Surface { vertices }
+        Surface {
+            vertices,
+            sqrt_weights,
+        }
     }
 
     /// The cell holding `x` (its upper vertex `j`) and the cubic Hermite
@@ -199,7 +228,7 @@ impl Surface {
         [&a.1, &b.1, &a.2, &b.2]
     }
 
-    /// The weights `l(x)`: the fit at `x` is `Σ l_i y_i`.
+    /// The weights `l(x)` applied to the precision-scaled responses.
     fn weights(&self, x: f64) -> Vec<f64> {
         let (j, c) = self.basis(x);
         let vs = self.cell(j);
@@ -216,10 +245,11 @@ impl Surface {
         let rss: f64 = rows
             .iter()
             .zip(ys)
-            .map(|(l, y)| (y - l.iter().zip(ys).map(|(a, b)| a * b).sum::<f64>()).powi(2))
+            .zip(self.sqrt_weights)
+            .map(|((l, y), w)| (y - w * l.iter().zip(ys).map(|(a, b)| a * b).sum::<f64>()).powi(2))
             .sum();
         // R = I − L (row i: e_i − l(x_i))
-        let r = |i: usize, j: usize| (i == j) as u8 as f64 - rows[i][j];
+        let r = |i: usize, j: usize| (i == j) as u8 as f64 - self.sqrt_weights[i] * rows[i][j];
         let delta1: f64 = (0..n)
             .map(|i| (0..n).map(|j| r(i, j).powi(2)).sum::<f64>())
             .sum();
@@ -273,8 +303,9 @@ impl Surface {
             let norm2: f64 = (0..4)
                 .map(|p| (0..4).map(|q| c[p] * g[p][q] * c[q]).sum::<f64>())
                 .sum();
-            rss += (y - yhat).powi(2);
-            delta1 += 1.0 - 2.0 * lii + norm2;
+            let w = self.sqrt_weights[i];
+            rss += ((y - yhat) * w).powi(2);
+            delta1 += 1.0 - 2.0 * w * lii + w * w * norm2;
         }
         (rss, delta1, delta1)
     }
@@ -326,7 +357,12 @@ fn select(il: usize, ir: usize, k: usize, xs: &[f64], pi: &mut [usize]) {
 /// The smoother weights of a tricube-weighted local quadratic (degree 2,
 /// like R's loess) over the `k` nearest neighbours of `x0`: the fit at
 /// `x0` is `Σ l_i y_i` and its slope `Σ l'_i y_i` (returned as `(l, l')`).
-fn local_weights(pairs: &[(f64, f64)], x0: f64, k: usize) -> (Vec<f64>, Vec<f64>) {
+fn local_weights(
+    pairs: &[(f64, f64)],
+    x0: f64,
+    k: usize,
+    sqrt_weights: &[f64],
+) -> (Vec<f64>, Vec<f64>) {
     let n = pairs.len();
     let mut dists: Vec<(usize, f64)> = pairs
         .iter()
@@ -343,20 +379,23 @@ fn local_weights(pairs: &[(f64, f64)], x0: f64, k: usize) -> (Vec<f64>, Vec<f64>
     };
 
     // Tricube weights of the k nearest, centred at x0 (t = x − x0).
-    let near: Vec<(usize, f64, f64)> = dists[..k]
+    let near: Vec<(usize, f64, f64, f64)> = dists[..k]
         .iter()
         .map(|&(i, d)| {
             let u = (d / max_dist).min(1.0);
-            (i, pairs[i].0 - x0, (1.0 - u * u * u).powi(3))
+            let kernel = (1.0 - u * u * u).powi(3);
+            let scaled = kernel * sqrt_weights[i];
+            (i, pairs[i].0 - x0, scaled * sqrt_weights[i], scaled)
         })
         .collect();
     let (mut l, mut dl) = (vec![0.0; n], vec![0.0; n]);
-    let sum_w: f64 = near.iter().map(|&(_, _, w)| w).sum();
+    let sum_w: f64 = near.iter().map(|&(_, _, w, _)| w).sum();
     if sum_w < f64::EPSILON {
-        return (vec![1.0 / n as f64; n], dl);
+        let total: f64 = sqrt_weights.iter().map(|w| w * w).sum();
+        return (sqrt_weights.iter().map(|w| w / total).collect(), dl);
     }
     let (mut s1, mut s2, mut s3, mut s4) = (0.0, 0.0, 0.0, 0.0);
-    for &(_, t, w) in &near {
+    for &(_, t, w, _) in &near {
         s1 += w * t;
         s2 += w * t * t;
         s3 += w * t * t * t;
@@ -370,7 +409,7 @@ fn local_weights(pairs: &[(f64, f64)], x0: f64, k: usize) -> (Vec<f64>, Vec<f64>
     let (c11, c12) = (s0 * s4 - s2 * s2, s1 * s2 - s0 * s3);
     let det = s0 * c00 + s1 * c01 + s2 * c02;
     if det.abs() > 1e-12 {
-        for &(i, t, w) in &near {
+        for &(i, t, _, w) in &near {
             l[i] = w * (c00 + c01 * t + c02 * t * t) / det;
             dl[i] = w * (c01 + c11 * t + c12 * t * t) / det;
         }
@@ -378,7 +417,7 @@ fn local_weights(pairs: &[(f64, f64)], x0: f64, k: usize) -> (Vec<f64>, Vec<f64>
     }
     // Singular (too few distinct x): weighted linear, else weighted mean.
     let denom = s0 * s2 - s1 * s1;
-    for &(i, t, w) in &near {
+    for &(i, t, _, w) in &near {
         if denom.abs() > 1e-12 {
             l[i] = w * (s2 - s1 * t) / denom;
             dl[i] = w * (s0 * t - s1) / denom;
@@ -405,7 +444,8 @@ mod tests {
             .collect();
         let ys: Vec<f64> = pairs.iter().map(|p| p.1).collect();
         let k = (0.75 * pairs.len() as f64).floor() as usize;
-        let surface = Surface::new(&pairs, k, 0.75);
+        let sqrt_weights = vec![1.; pairs.len()];
+        let surface = Surface::new(&pairs, k, 0.75, &sqrt_weights);
         let (rss, d1, _) = surface.exact_stats(&pairs, &ys);
         let (rss2, d12, _) = surface.large_n_stats(&pairs, &ys);
         assert!((rss - rss2).abs() < 1e-9 * rss, "{rss} vs {rss2}");

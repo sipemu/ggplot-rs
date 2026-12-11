@@ -114,7 +114,7 @@ impl Geom for GeomHistogram {
             let (right_px, bottom_px) = coord.transform((right_n, ny_base), &plot_area);
 
             // Hover tooltip: the bin range and its count.
-            let cnt = super::tip_value(&y_col[i]);
+            let cnt = super::tip_value(&data.column("count").unwrap_or(y_col)[i]);
             let tip = match (xmin_col, xmax_col) {
                 // Edges rounded to the bin width's precision: "[223.4,
                 // 230.7)", not the raw "[223.35, 230.7266)".
@@ -316,7 +316,7 @@ mod tests {
     }
 
     /// #197: `aes(fill = group)` draws each group's bars in a distinct
-    /// colour (overlaid, `position_identity` — the default) with a legend,
+    /// colour (overlaid with an explicit identity position) with a legend,
     /// instead of one combined series in a single literal colour.
     #[test]
     fn grouped_fill_draws_distinct_colours_with_a_legend() {
@@ -326,6 +326,7 @@ mod tests {
                 alpha: 0.6,
                 ..Default::default()
             })
+            .position(crate::position::identity::PositionIdentity)
             .render_svg_native_with_size(500, 350)
             .unwrap();
         let fills: std::collections::BTreeSet<String> = histogram_fills(&svg).into_iter().collect();

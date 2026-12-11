@@ -5,26 +5,52 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
-ggplot2 4.0.3 parity fixes for issues reported by @fu050409.
+## [0.75.0] — 2026-12-11
+
+ggplot2 4.0.3 parity fixes for issues #605–#625 reported by @fu050409, with
+their fixes contributed in #626–#646 (some overlap with #647).
 
 ### Changed
 - `geom_histogram()` stacks grouped bars by default (`position = "stack"`,
-  as ggplot2), instead of overlaying them (#608). Use
+  as ggplot2) instead of overlaying them (#608). Use
   `.position(PositionIdentity)` for the old overlay.
+- Limits and breaks on a transformed continuous scale (`log10`, `sqrt`, …)
+  are given in data units, as in ggplot2: `limits = (1, 100)` on a log10
+  axis now means 1–100, not 10¹–10² (#614). Code that passed pre-transformed
+  values must pass data values instead.
+- An `after_stat()` name that is neither a computed variable nor a valid
+  expression over them fails the build with a validation error, as ggplot2
+  does, instead of silently keeping the stat's own column (#620).
+- Stat grouping follows ggplot2: an explicit `group` (of any type) alone
+  defines the groups; otherwise every discrete aesthetic (including
+  `linetype`) splits them (#606).
 
 ### Fixed
-- Histogram and 2-D bins use R's tolerance of 1e-8 bin widths, so a value
-  that floating-point noise puts just above a break counts in the lower bin
-  (#612).
-- An `after_stat()` name that is neither a computed variable nor a valid
-  expression over them now warns instead of silently keeping the stat's
-  own column (#620).
-- Boxplot whiskers never end inside the box: they reach at least the
-  hinges, as ggplot2 (#625).
-- `geom_smooth()` draws one path per group: groups sharing a colour are no
-  longer joined by a connecting segment (#610).
-- Scale limits (`xlim()`/`ylim()`) no longer remove a facet panel whose rows
-  all fall outside them; the panel stays, empty (#611).
+- Observation weights (`weight` aes) are honoured by LOESS (#605) and GAM
+  (#609) smooths, `stat_ecdf` (#613, which also emits one step per distinct
+  x), violin densities (#617) and boxplot statistics (#621).
+- Free `facet_grid` scales are shared down each column (x) and along each
+  row (y) instead of trained per panel (#607).
+- Scale limits no longer remove a facet panel whose rows all fall outside
+  them; the panel stays, empty (#611).
+- Multi-variable facets place a layer that carries the facet variables only
+  in its own panel (#615).
+- `after_stat()` reads position values in data units on transformed scales
+  (#616).
+- Histogram bins are computed over the trained x scale, shared by all
+  layers and honouring explicit limits (#624); values within R's 1e-8
+  bin-width tolerance above a break count in the lower bin (#612, also
+  `stat_bin2d`).
+- Error-bar endpoints outside the scale limits are censored and no longer
+  widen the scale (#618).
+- Boxplot whiskers never end inside the box (#625).
+- `geom_smooth()` draws one path per group, so groups sharing a colour are
+  no longer joined (#610).
+- Discrete legend keys show only the glyphs of layers that contain that
+  level (#619).
+- `position_dodge2()` separates partially overlapping intervals, keeping
+  each element's width (#622).
+- Layer-local `after_scale()` colour derivations are applied (#623).
 
 ## [0.74.0] — 2026-12-09
 

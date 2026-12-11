@@ -5,7 +5,7 @@ use crate::scale::ScaleSet;
 use super::Stat;
 
 /// Computes boxplot statistics: quartiles, whiskers, outliers, and `n` (the
-/// group's observation count, for `varwidth`).
+/// group's observation count or sum of weights, for `varwidth`).
 #[derive(Clone, Debug, PartialEq)]
 pub struct StatBoxplot {
     /// Whisker reach in IQRs (ggplot2's `coef`, default 1.5): points beyond
@@ -38,17 +38,46 @@ impl Stat for StatBoxplot {
             None => return DataFrame::new(),
         };
 
-        let mut values: Vec<f64> = y_col.iter().filter_map(|v| v.as_f64()).collect();
-        if values.is_empty() {
+        let input_weights = data.column("weight");
+        let mut rows: Vec<(f64, f64)> = y_col
+            .iter()
+            .enumerate()
+            .filter_map(|(i, value)| {
+                let y = value.as_f64().filter(|y| y.is_finite())?;
+                let weight = match input_weights {
+                    Some(weights) => weights[i].as_f64().filter(|w| !w.is_nan())?,
+                    None => 1.,
+                };
+                Some((y, weight))
+            })
+            .collect();
+        let n: f64 = rows.iter().map(|&(_, weight)| weight).sum();
+        if n <= 0. || !n.is_finite() || rows.iter().any(|&(_, weight)| weight < 0.) {
             return DataFrame::new();
         }
 
-        values.sort_by(|a, b| a.total_cmp(b));
-
-        let n = values.len();
-        let q1 = percentile(&values, 25.0);
-        let median = percentile(&values, 50.0);
-        let q3 = percentile(&values, 75.0);
+        rows.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let values: Vec<f64> = rows.iter().map(|&(y, _)| y).collect();
+        let hinge = |p| {
+            if input_weights.is_some() {
+                // The intercept-only quantile regression minimizes weighted
+                // quantile loss at the empirical weighted quantile.
+                let target = p * n / 100.;
+                let mut mass = 0.;
+                for &(y, weight) in &rows {
+                    mass += weight;
+                    if mass >= target {
+                        return y;
+                    }
+                }
+                values[values.len() - 1]
+            } else {
+                percentile(&values, p)
+            }
+        };
+        let q1 = hinge(25.);
+        let median = hinge(50.);
+        let q3 = hinge(75.);
         let iqr = q3 - q1;
 
         let coef = if self.coef.is_finite() && self.coef >= 0.0 {
@@ -95,13 +124,13 @@ impl Stat for StatBoxplot {
         result.add_column("ymax".to_string(), vec![Value::Float(ymax)]);
         result.add_column(
             "notchupper".to_string(),
-            vec![Value::Float(median + 1.58 * iqr / (n as f64).sqrt())],
+            vec![Value::Float(median + 1.58 * iqr / n.sqrt())],
         );
         result.add_column(
             "notchlower".to_string(),
-            vec![Value::Float(median - 1.58 * iqr / (n as f64).sqrt())],
+            vec![Value::Float(median - 1.58 * iqr / n.sqrt())],
         );
-        result.add_column("n".to_string(), vec![Value::Float(n as f64)]);
+        result.add_column("n".to_string(), vec![Value::Float(n)]);
 
         // Store outliers as separate rows in a companion column
         if !outliers.is_empty() {

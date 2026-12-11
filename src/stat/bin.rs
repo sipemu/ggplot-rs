@@ -243,6 +243,26 @@ mod tests {
     use crate::scale::ScaleSet;
 
     #[test]
+    fn right_closed_bins_tolerate_roundoff_relative_to_bin_width() {
+        for width in [1., 100.] {
+            for (offset, expected) in [(0., [2., 1.]), (1e-10, [2., 1.]), (1e-4, [1., 2.])] {
+                let data = ungrouped(&[0., (0.5 + offset) * width, width]);
+                let out = StatBin::default()
+                    .with_binwidth(width)
+                    .compute_group(&data, &ScaleSet::new());
+                let counts: Vec<_> = out
+                    .column("count")
+                    .unwrap()
+                    .iter()
+                    .map(|v| v.as_f64().unwrap())
+                    .collect();
+                assert_eq!(counts, expected);
+                assert_eq!(out.column("xmax").unwrap()[0].as_f64(), Some(0.5 * width));
+            }
+        }
+    }
+
+    #[test]
     fn weighted_bins_match_ggplot2() {
         let mut data = ungrouped(&[0., 0., 1., 2.]);
         data.add_column(

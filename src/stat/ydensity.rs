@@ -52,7 +52,21 @@ impl Stat for StatYDensity {
             None => return DataFrame::new(),
         };
 
-        let values: Vec<f64> = y_col.iter().filter_map(|v| v.as_f64()).collect();
+        let input_weights = data.column("weight");
+        let mut weights = Vec::new();
+        let mut values = Vec::new();
+        for (i, value) in y_col.iter().enumerate() {
+            let Some(y) = value.as_f64().filter(|y| y.is_finite()) else {
+                continue;
+            };
+            if let Some(column) = input_weights {
+                let Some(weight) = column[i].as_f64().filter(|w| !w.is_nan()) else {
+                    continue;
+                };
+                weights.push(weight);
+            }
+            values.push(y);
+        }
         if values.len() < 2 {
             return DataFrame::new();
         }
@@ -66,6 +80,15 @@ impl Stat for StatYDensity {
             .unwrap_or(Value::Float(0.0));
 
         let n = values.len() as f64;
+        let mass = if input_weights.is_some() {
+            let sum: f64 = weights.iter().sum();
+            if sum <= 0. || !sum.is_finite() || weights.iter().any(|&w| w < 0.) {
+                return DataFrame::new();
+            }
+            sum
+        } else {
+            n
+        };
         // R's bw.nrd0 (positive even for zero-spread data), or a fixed `bw`,
         // times `adjust`.
         let adjust = if self.adjust.is_finite() && self.adjust > 0.0 {
@@ -96,9 +119,12 @@ impl Stat for StatYDensity {
             let y = y_min + i as f64 * step;
             let density: f64 = values
                 .iter()
-                .map(|yi| gaussian_kernel((y - yi) / bandwidth))
+                .enumerate()
+                .map(|(i, yi)| {
+                    weights.get(i).copied().unwrap_or(1.) * gaussian_kernel((y - yi) / bandwidth)
+                })
                 .sum::<f64>()
-                / (n * bandwidth);
+                / (mass * bandwidth);
             densities.push((y, density));
             if density > max_density {
                 max_density = density;

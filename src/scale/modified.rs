@@ -72,6 +72,9 @@ impl Scale for ScaleColorModified {
     fn is_discrete(&self) -> bool {
         self.inner.is_discrete()
     }
+    fn legend_keys_match_data(&self) -> bool {
+        self.inner.legend_keys_match_data()
+    }
     fn map_to_color(&self, value: &Value) -> Option<(u8, u8, u8)> {
         self.inner
             .map_to_color(value)
