@@ -5,6 +5,27 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+ggplot2 4.0.3 parity fixes for issues reported by @fu050409.
+
+### Changed
+- `geom_histogram()` stacks grouped bars by default (`position = "stack"`,
+  as ggplot2), instead of overlaying them (#608). Use
+  `.position(PositionIdentity)` for the old overlay.
+
+### Fixed
+- Histogram and 2-D bins use R's tolerance of 1e-8 bin widths, so a value
+  that floating-point noise puts just above a break counts in the lower bin
+  (#612).
+- An `after_stat()` name that is neither a computed variable nor a valid
+  expression over them now warns instead of silently keeping the stat's
+  own column (#620).
+- Boxplot whiskers never end inside the box: they reach at least the
+  hinges, as ggplot2 (#625).
+- `geom_smooth()` draws one path per group: groups sharing a colour are no
+  longer joined by a connecting segment (#610).
+- Scale limits (`xlim()`/`ylim()`) no longer remove a facet panel whose rows
+  all fall outside them; the panel stays, empty (#611).
+
 ## [0.74.0] — 2026-12-09
 
 ggplot2 4.0.3 parity fixes contributed by @fu050409 (#575–#581, #589–#595).

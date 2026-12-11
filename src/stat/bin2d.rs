@@ -62,11 +62,12 @@ impl Stat for StatBin2d {
 
         let mut counts = vec![vec![0usize; nby]; nbx];
 
+        // Right-closed, with R's fuzz of 1e-8 bin widths (#612).
         for i in 0..n {
-            let bx =
-                (((xs[i] - x_origin) / bw_x).ceil() as i64 - 1).clamp(0, nbx as i64 - 1) as usize;
-            let by =
-                (((ys[i] - y_origin) / bw_y).ceil() as i64 - 1).clamp(0, nby as i64 - 1) as usize;
+            let bx = (((xs[i] - x_origin) / bw_x - 1e-8).ceil() as i64 - 1).clamp(0, nbx as i64 - 1)
+                as usize;
+            let by = (((ys[i] - y_origin) / bw_y - 1e-8).ceil() as i64 - 1).clamp(0, nby as i64 - 1)
+                as usize;
             counts[bx][by] += 1;
         }
 

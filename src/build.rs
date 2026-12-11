@@ -442,6 +442,29 @@ impl PlotBuilder {
             scale_set.add(s);
         }
 
+        // The facet columns of the data as given, before any layer drops rows
+        // (scale limits, non-finite values): ggplot2 lays out the panels from
+        // the raw data, so an emptied level keeps its panel (#611).
+        let raw_facet_data: Vec<DataFrame> = {
+            let vars = Self::facet_vars(&facet);
+            let inherits = layers.iter().any(|l| l.data.is_none());
+            let frames = layers
+                .iter()
+                .filter_map(|l| l.data.as_ref())
+                .chain(inherits.then_some(&plot_data));
+            frames
+                .map(|d| {
+                    let mut f = DataFrame::new();
+                    for v in &vars {
+                        if let Some(col) = d.column(v) {
+                            f.add_column(v.clone(), col.to_vec());
+                        }
+                    }
+                    f
+                })
+                .collect()
+        };
+
         let mut built_layers = Vec::new();
         let mut warnings: Vec<String> = plot_warnings;
 
@@ -567,7 +590,7 @@ impl PlotBuilder {
 
         // Compute facet panels
         let (panels, panels_data) =
-            Self::compute_facets(&facet, &built_layers, &plot_data, data_order);
+            Self::compute_facets(&facet, &built_layers, &raw_facet_data, data_order);
 
         // Compute suppressed aesthetics from show_legend flags.
         let mut suppressed_aes = Self::compute_suppressed_aes(&built_layers);
@@ -717,7 +740,7 @@ impl PlotBuilder {
     fn compute_facets(
         facet: &Facet,
         built_layers: &[BuiltLayer],
-        _plot_data: &DataFrame,
+        raw_facet_data: &[DataFrame],
         data_order: bool,
     ) -> (Vec<Panel>, Vec<Vec<DataFrame>>) {
         match facet {
@@ -734,8 +757,11 @@ impl PlotBuilder {
                 // Explicit levels (#329), else the unique values across all
                 // layers in R's sorted order (a factor's levels, #560).
                 let mut levels: Vec<String> = fixed.clone().unwrap_or_default();
-                for bl in built_layers.iter().filter(|_| fixed.is_none()) {
-                    if let Some(col) = column_or_raw(&bl.data, var) {
+                // The raw layer data counts too: a level whose rows all fall
+                // outside the scale limits keeps its (empty) panel (#611).
+                let sources = built_layers.iter().map(|bl| &bl.data).chain(raw_facet_data);
+                for data in sources.filter(|_| fixed.is_none()) {
+                    if let Some(col) = column_or_raw(data, var) {
                         for v in col {
                             let key = v.to_group_key();
                             if !levels.contains(&key) {
@@ -821,9 +847,9 @@ impl PlotBuilder {
                 let mut col_levels: Vec<String> =
                     fixed_cols.as_ref().map(with_margin).unwrap_or_default();
 
-                for bl in built_layers {
+                for data in built_layers.iter().map(|bl| &bl.data).chain(raw_facet_data) {
                     if let (Some(rv), None) = (row_var, fixed_rows) {
-                        if let Some(col) = column_or_raw(&bl.data, rv) {
+                        if let Some(col) = column_or_raw(data, rv) {
                             for v in col {
                                 let key = v.to_group_key();
                                 if !row_levels.contains(&key) {
@@ -833,7 +859,7 @@ impl PlotBuilder {
                         }
                     }
                     if let (Some(cv), None) = (col_var, fixed_cols) {
-                        if let Some(col) = column_or_raw(&bl.data, cv) {
+                        if let Some(col) = column_or_raw(data, cv) {
                             for v in col {
                                 let key = v.to_group_key();
                                 if !col_levels.contains(&key) {
