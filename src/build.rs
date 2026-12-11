@@ -442,31 +442,25 @@ impl PlotBuilder {
             scale_set.add(s);
         }
 
-        // The facet columns of the data as given, before any layer drops rows
-        // (scale limits, non-finite values): ggplot2 lays out the panels from
-        // the raw data, so an emptied level keeps its panel (#611).
-        let raw_facet_data: Vec<DataFrame> = {
-            let vars = Self::facet_vars(&facet);
-            let inherits = layers.iter().any(|l| l.data.is_none());
-            let frames = layers
-                .iter()
-                .filter_map(|l| l.data.as_ref())
-                .chain(inherits.then_some(&plot_data));
-            frames
-                .map(|d| {
-                    let mut f = DataFrame::new();
-                    for v in &vars {
-                        if let Some(col) = d.column(v) {
-                            f.add_column(v.clone(), col.to_vec());
-                        }
-                    }
-                    f
-                })
-                .collect()
-        };
-
         let mut built_layers = Vec::new();
         let mut warnings: Vec<String> = plot_warnings;
+
+        // A scale limit can remove every row in a panel. Discover facet
+        // levels from the inputs before limits and stats change those rows.
+        let facet_levels: std::collections::HashMap<_, _> = Self::facet_vars(&facet)
+            .into_iter()
+            .map(|var| {
+                let mut levels = indexmap::IndexSet::new();
+                for data in std::iter::once(&plot_data)
+                    .chain(layers.iter().filter_map(|layer| layer.data.as_ref()))
+                {
+                    if let Some(values) = data.column(&var) {
+                        levels.extend(values.iter().map(crate::data::Value::to_group_key));
+                    }
+                }
+                (var, levels.into_iter().collect())
+            })
+            .collect();
 
         for (li, mut layer) in layers.into_iter().enumerate() {
             // #221: a layer with `layer_svg_attr`s draws through a wrapper
@@ -590,7 +584,7 @@ impl PlotBuilder {
 
         // Compute facet panels
         let (panels, panels_data) =
-            Self::compute_facets(&facet, &built_layers, &raw_facet_data, data_order);
+            Self::compute_facets(&facet, &built_layers, &facet_levels, data_order);
 
         // Compute suppressed aesthetics from show_legend flags.
         let mut suppressed_aes = Self::compute_suppressed_aes(&built_layers);
@@ -740,7 +734,7 @@ impl PlotBuilder {
     fn compute_facets(
         facet: &Facet,
         built_layers: &[BuiltLayer],
-        raw_facet_data: &[DataFrame],
+        facet_levels: &std::collections::HashMap<String, Vec<String>>,
         data_order: bool,
     ) -> (Vec<Panel>, Vec<Vec<DataFrame>>) {
         match facet {
@@ -756,20 +750,10 @@ impl PlotBuilder {
             } => {
                 // Explicit levels (#329), else the unique values across all
                 // layers in R's sorted order (a factor's levels, #560).
-                let mut levels: Vec<String> = fixed.clone().unwrap_or_default();
-                // The raw layer data counts too: a level whose rows all fall
-                // outside the scale limits keeps its (empty) panel (#611).
-                let sources = built_layers.iter().map(|bl| &bl.data).chain(raw_facet_data);
-                for data in sources.filter(|_| fixed.is_none()) {
-                    if let Some(col) = column_or_raw(data, var) {
-                        for v in col {
-                            let key = v.to_group_key();
-                            if !levels.contains(&key) {
-                                levels.push(key);
-                            }
-                        }
-                    }
-                }
+                let mut levels = fixed
+                    .clone()
+                    .or_else(|| facet_levels.get(var).cloned())
+                    .unwrap_or_default();
                 if fixed.is_none() && !data_order {
                     crate::scale::level_order::sort_levels(&mut levels);
                 }
@@ -842,33 +826,26 @@ impl PlotBuilder {
                     }
                     l
                 };
-                let mut row_levels: Vec<String> =
-                    fixed_rows.as_ref().map(with_margin).unwrap_or_default();
-                let mut col_levels: Vec<String> =
-                    fixed_cols.as_ref().map(with_margin).unwrap_or_default();
-
-                for data in built_layers.iter().map(|bl| &bl.data).chain(raw_facet_data) {
-                    if let (Some(rv), None) = (row_var, fixed_rows) {
-                        if let Some(col) = column_or_raw(data, rv) {
-                            for v in col {
-                                let key = v.to_group_key();
-                                if !row_levels.contains(&key) {
-                                    row_levels.push(key);
-                                }
-                            }
-                        }
-                    }
-                    if let (Some(cv), None) = (col_var, fixed_cols) {
-                        if let Some(col) = column_or_raw(data, cv) {
-                            for v in col {
-                                let key = v.to_group_key();
-                                if !col_levels.contains(&key) {
-                                    col_levels.push(key);
-                                }
-                            }
-                        }
-                    }
-                }
+                let mut row_levels = fixed_rows
+                    .as_ref()
+                    .map(with_margin)
+                    .or_else(|| {
+                        row_var
+                            .as_ref()
+                            .and_then(|var| facet_levels.get(var))
+                            .cloned()
+                    })
+                    .unwrap_or_default();
+                let mut col_levels = fixed_cols
+                    .as_ref()
+                    .map(with_margin)
+                    .or_else(|| {
+                        col_var
+                            .as_ref()
+                            .and_then(|var| facet_levels.get(var))
+                            .cloned()
+                    })
+                    .unwrap_or_default();
 
                 // R's sorted order unless given (#560), the "(all)" margin
                 // last.
