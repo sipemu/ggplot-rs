@@ -60,7 +60,9 @@ fn unknown_after_stat_variable_errors_620() {
         .aes(Aes::new().x("x").after_stat_y("count_typo"))
         .geom_histogram_with(GeomHistogram::default().with_bins(3))
         .try_build();
-    let err = res.err().expect("unknown after_stat column must fail the build");
+    let err = res
+        .err()
+        .expect("unknown after_stat column must fail the build");
     assert!(err.to_string().contains("count_typo"), "{err}");
 
     // Valid columns and expressions still map without a warning.
