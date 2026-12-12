@@ -22,13 +22,14 @@ WHITE = "#F4F7F8"
 TEAL = "#4FB8A3"
 ORANGE = "#E8874A"
 GREY = "#A9B6BF"
+PANEL = "#1C3549"
 
 TITLE = "ggplot-rs · the Grammar of Graphics in Rust"
 DESC = (
     "The ggplot-rs wordmark on navy with the line 'ggplot2's Grammar of "
-    "Graphics, in Rust.' A plot builds up layer by layer from left to right: "
-    "raw points, then a faint grid and histogram, then smoothed trends with "
-    "confidence ribbons for two groups, ending in sideways marginal densities."
+    "Graphics, in Rust.' Beside it, a facet grid of eight small panels, one "
+    "geom each: bars, scatter with smooth and ribbon, boxplots, densities, "
+    "a tile heatmap, violins, lines and a stacked area."
 )
 
 
@@ -102,106 +103,130 @@ def ribbon(upper, lower):
     return d + " Z"
 
 
-def graphic(x0, x1, y0, y1, seed=7):
-    """A plot assembling itself: points → grid/bars → smooth + ribbon → density."""
+def graphic(x0, x1, y0, y1, cols=4, rows=2, seed=7):
+    """A facet grid of small panels, one geom per panel (a mini gallery)."""
     rnd = random.Random(seed)
-    w, h = x1 - x0, y1 - y0
+    gap = 12
+    pw = (x1 - x0 - gap * (cols - 1)) / cols
+    ph = (y1 - y0 - gap * (rows - 1)) / rows
+    panels = [p_bars, p_scatter, p_boxplot, p_density, p_tiles, p_violin, p_lines, p_stacked]
     out = []
-
-    # faint grid (ggplot's panel), fades in with the mask
-    for i in range(1, 6):
-        gx = x0 + w * i / 6
-        out.append(
-            f'<line x1="{gx:.1f}" y1="{y0:.1f}" x2="{gx:.1f}" y2="{y1:.1f}" '
-            f'stroke="{WHITE}" stroke-opacity="0.07" stroke-width="1"/>'
-        )
-    for i in range(1, 4):
-        gy = y0 + h * i / 4
-        out.append(
-            f'<line x1="{x0:.1f}" y1="{gy:.1f}" x2="{x1:.1f}" y2="{gy:.1f}" '
-            f'stroke="{WHITE}" stroke-opacity="0.07" stroke-width="1"/>'
-        )
-
-    # histogram along the bottom
-    nb = 16
-    bw = w / nb
-    for i in range(nb):
-        t = (i + 0.5) / nb
-        hgt = h * 0.32 * (0.25 + math.exp(-((t - 0.62) ** 2) / 0.05)) / 1.25
-        out.append(
-            f'<rect x="{x0 + i * bw + 1:.1f}" y="{y1 - hgt:.1f}" '
-            f'width="{bw - 2:.1f}" height="{hgt:.1f}" fill="{WHITE}" fill-opacity="0.045"/>'
-        )
-
-    groups = [
-        (ORANGE, lambda t: 0.62 - 0.28 * t + 0.10 * math.sin(6.0 * t), 0.055),
-        (TEAL, lambda t: 0.80 - 0.52 * t ** 1.4 + 0.05 * math.sin(4.0 * t + 1), 0.05),
-    ]
-    xs = [i / 40 for i in range(41)]
-    for color, f, sd in groups:
-        to_xy = lambda t, v: (x0 + t * w, y0 + v * h)
-        # confidence ribbons (nested), widen to the right
-        for k, op in ((2.2, 0.10), (1.2, 0.18)):
-            up = [to_xy(t, f(t) - k * sd * (0.5 + t)) for t in xs]
-            lo = [to_xy(t, f(t) + k * sd * (0.5 + t)) for t in xs]
-            out.append(
-                f'<path d="{ribbon(up, lo)}" fill="{color}" fill-opacity="{op}" stroke="none"/>'
-            )
-        out.append(
-            f'<path d="{smooth_path([to_xy(t, f(t)) for t in xs])}" fill="none" '
-            f'stroke="{color}" stroke-width="2.6" stroke-linecap="round"/>'
-        )
-        # observations
-        for i in range(18):
-            t = (i + rnd.random() * 0.8) / 18
-            v = f(t) + rnd.gauss(0, sd * 1.1)
-            px, py = to_xy(t, v)
-            out.append(
-                f'<circle cx="{px:.1f}" cy="{py:.1f}" r="3.6" fill="{color}" '
-                f'fill-opacity="0.9" stroke="{NAVY}" stroke-width="1"/>'
-            )
-        # sideways marginal density at the right edge
-        mu = f(1.0)
-        dens = []
-        for j in range(41):
-            v = mu + (j / 40 - 0.5) * 8 * sd
-            dens.append((v, math.exp(-((v - mu) ** 2) / (2 * (1.5 * sd) ** 2))))
-        top = [(x1 + 6 + 26 * dv, y0 + v * h) for v, dv in dens]
-        out.append(
-            f'<path d="M{x1 + 6:.1f},{top[0][1]:.1f} L{smooth_path(top)[1:]} '
-            f'L{x1 + 6:.1f},{top[-1][1]:.1f} Z" fill="{color}" fill-opacity="0.35" '
-            f'stroke="{color}" stroke-width="1.6"/>'
-        )
-        out.append(
-            f'<line x1="{x1 + 6:.1f}" y1="{top[0][1]:.1f}" x2="{x1 + 6:.1f}" '
-            f'y2="{top[-1][1]:.1f}" stroke="{color}" stroke-width="2"/>'
-        )
+    for k, draw in enumerate(panels[: cols * rows]):
+        px = x0 + (k % cols) * (pw + gap)
+        py = y0 + (k // cols) * (ph + gap)
+        out.append(f'<rect x="{px:.1f}" y="{py:.1f}" width="{pw:.1f}" height="{ph:.1f}" rx="3" fill="{PANEL}"/>')
+        for i in range(1, 4):
+            gx = px + pw * i / 4
+            gy = py + ph * i / 4
+            out.append(f'<line x1="{gx:.1f}" y1="{py:.1f}" x2="{gx:.1f}" y2="{py + ph:.1f}" stroke="{WHITE}" stroke-opacity="0.06"/>')
+            out.append(f'<line x1="{px:.1f}" y1="{gy:.1f}" x2="{px + pw:.1f}" y2="{gy:.1f}" stroke="{WHITE}" stroke-opacity="0.06"/>')
+        m = 8  # inner margin
+        X = lambda t, px=px: px + m + t * (pw - 2 * m)
+        Y = lambda v, py=py: py + ph - m - v * (ph - 2 * m)
+        out.append(draw(X, Y, rnd))
     return "".join(out)
+
+
+def p_bars(X, Y, rnd):
+    vals = [0.35, 0.62, 0.9, 0.55, 0.78, 0.3]
+    n, o = len(vals), []
+    for i, v in enumerate(vals):
+        c = ORANGE if i == 2 else TEAL
+        x, w = X(i / n + 0.12 / n), X(0.76 / n) - X(0)
+        o.append(f'<rect x="{x:.1f}" y="{Y(v):.1f}" width="{w:.1f}" height="{Y(0) - Y(v):.1f}" fill="{c}"/>')
+    return "".join(o)
+
+
+def p_scatter(X, Y, rnd):
+    f = lambda t: 0.15 + 0.7 * t ** 1.6
+    o = [f'<path d="{ribbon([(X(t / 20), Y(f(t / 20) + 0.08 + 0.06 * t / 20)) for t in range(21)], [(X(t / 20), Y(f(t / 20) - 0.08 - 0.06 * t / 20)) for t in range(21)])}" fill="{ORANGE}" fill-opacity="0.22"/>']
+    for _ in range(26):
+        t = rnd.random()
+        o.append(f'<circle cx="{X(t):.1f}" cy="{Y(min(1, max(0, f(t) + rnd.gauss(0, 0.09)))):.1f}" r="2.4" fill="{TEAL}"/>')
+    o.append(f'<path d="{smooth_path([(X(t / 20), Y(f(t / 20))) for t in range(21)])}" fill="none" stroke="{ORANGE}" stroke-width="2"/>')
+    return "".join(o)
+
+
+def p_boxplot(X, Y, rnd):
+    o = []
+    for i, (lo, q1, md, q3, hi, c) in enumerate([(0.1, 0.3, 0.42, 0.55, 0.8, TEAL), (0.25, 0.45, 0.6, 0.72, 0.95, ORANGE), (0.05, 0.18, 0.28, 0.4, 0.6, WHITE)]):
+        cx, w = X((i + 0.5) / 3), (X(1) - X(0)) / 3 * 0.5
+        o.append(f'<line x1="{cx:.1f}" y1="{Y(lo):.1f}" x2="{cx:.1f}" y2="{Y(hi):.1f}" stroke="{c}" stroke-width="1.4"/>')
+        o.append(f'<rect x="{cx - w / 2:.1f}" y="{Y(q3):.1f}" width="{w:.1f}" height="{Y(q1) - Y(q3):.1f}" fill="{c}" fill-opacity="0.3" stroke="{c}" stroke-width="1.4"/>')
+        o.append(f'<line x1="{cx - w / 2:.1f}" y1="{Y(md):.1f}" x2="{cx + w / 2:.1f}" y2="{Y(md):.1f}" stroke="{c}" stroke-width="2.2"/>')
+    return "".join(o)
+
+
+def p_density(X, Y, rnd):
+    o = []
+    for mu, sd, a, c in ((0.35, 0.12, 0.9, TEAL), (0.65, 0.16, 0.65, ORANGE)):
+        pts = [(X(t / 40), Y(a * math.exp(-((t / 40 - mu) ** 2) / (2 * sd * sd)))) for t in range(41)]
+        o.append(f'<path d="{smooth_path(pts)} L{X(1):.1f},{Y(0):.1f} L{X(0):.1f},{Y(0):.1f} Z" fill="{c}" fill-opacity="0.35" stroke="{c}" stroke-width="1.6"/>')
+    return "".join(o)
+
+
+def p_tiles(X, Y, rnd):
+    o, n, m = [], 7, 4
+    for i in range(n):
+        for j in range(m):
+            v = math.exp(-(((i - 4.2) / 2.5) ** 2 + ((j - 1.8) / 1.6) ** 2))
+            c = ORANGE if v > 0.55 else TEAL
+            op = 0.15 + 0.85 * (v if v <= 0.55 else (v - 0.3) / 0.7)
+            x, y = X(i / n), Y((j + 1) / m)
+            o.append(f'<rect x="{x + 0.5:.1f}" y="{y + 0.5:.1f}" width="{X(1 / n) - X(0) - 1:.1f}" height="{Y(0) - Y(1 / m) - 1:.1f}" fill="{c}" fill-opacity="{op:.2f}"/>')
+    return "".join(o)
+
+
+def p_violin(X, Y, rnd):
+    o = []
+    shapes = [(TEAL, [(0.45, 0.13, 1.0)]), (ORANGE, [(0.3, 0.1, 1.0), (0.72, 0.1, 0.8)]), (WHITE, [(0.55, 0.18, 1.0)])]
+    for i, (c, comps) in enumerate(shapes):
+        cx, hw = X((i + 0.5) / 3), (X(1) - X(0)) / 3 * 0.42
+        d = lambda v: sum(a * math.exp(-((v - mu) ** 2) / (2 * sd * sd)) for mu, sd, a in comps)
+        vs = [0.04 + 0.92 * k / 30 for k in range(31)]
+        right = [(cx + hw * d(v), Y(v)) for v in vs]
+        left = [(cx - hw * d(v), Y(v)) for v in vs]
+        o.append(f'<path d="{ribbon(right, left)}" fill="{c}" fill-opacity="0.3" stroke="{c}" stroke-width="1.4"/>')
+    return "".join(o)
+
+
+def p_lines(X, Y, rnd):
+    o = []
+    for c, base, amp, ph in ((TEAL, 0.3, 0.18, 0.0), (ORANGE, 0.6, 0.15, 1.8), (WHITE, 0.45, 0.1, 3.5)):
+        v, pts = base, []
+        for k in range(13):
+            v = base + amp * math.sin(k * 0.7 + ph) + rnd.gauss(0, 0.03)
+            pts.append((X(k / 12), Y(v)))
+        o.append(f'<path d="M' + " L".join(f"{x:.1f},{y:.1f}" for x, y in pts) + f'" fill="none" stroke="{c}" stroke-width="1.8" stroke-linejoin="round"/>')
+    return "".join(o)
+
+
+def p_stacked(X, Y, rnd):
+    o, ts = [], [k / 20 for k in range(21)]
+    layers = [(TEAL, lambda t: 0.25 + 0.1 * math.sin(5 * t)), (ORANGE, lambda t: 0.15 + 0.15 * t), (WHITE, lambda t: 0.12 + 0.08 * math.cos(4 * t))]
+    lower = [0.0] * len(ts)
+    for c, f in layers:
+        upper = [lo + f(t) for lo, t in zip(lower, ts)]
+        o.append(f'<path d="{ribbon([(X(t), Y(u)) for t, u in zip(ts, upper)], [(X(t), Y(l)) for t, l in zip(ts, lower)])}" fill="{c}" fill-opacity="{0.25 if c == WHITE else 0.6}"/>')
+        lower = upper
+    return "".join(o)
 
 
 # ---------------------------------------------------------------- page ----
 def banner(width, height, mobile):
     if mobile:
-        gx0, gx1, gy0, gy1 = 16, 520, 140, 300
-        grad = f'x1="0" y1="0" x2="260" y2="0"'
+        gx0, gx1, gy0, gy1 = 34, 566, 132, 298
         text = text_block(34, 34, True)
     else:
-        gx0, gx1, gy0, gy1 = 600, 1110, 30, 226
-        grad = f'x1="600" y1="0" x2="840" y2="0"'
+        gx0, gx1, gy0, gy1 = 570, 1166, 28, 228
         text = text_block(66, 66, False)
     return (
         f'<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" '
         f'width="{width}" height="{height}" viewBox="0 0 {width} {height}" role="img" '
         f'aria-labelledby="title description"><title id="title">{TITLE}</title>'
-        f'<desc id="description">{DESC}</desc><defs>'
-        f'<linearGradient id="fd-g" gradientUnits="userSpaceOnUse" {grad}>'
-        f'<stop offset="0" stop-color="#fff" stop-opacity="0.15"/>'
-        f'<stop offset="0.4" stop-color="#fff" stop-opacity="0.5"/>'
-        f'<stop offset="1" stop-color="#fff" stop-opacity="1"/></linearGradient>'
-        f'<mask id="fd" maskUnits="userSpaceOnUse" x="0" y="0" width="{width}" height="{height}">'
-        f'<rect width="{width}" height="{height}" fill="url(#fd-g)"/></mask></defs>'
+        f'<desc id="description">{DESC}</desc>'
         f'<rect width="{width}" height="{height}" fill="{NAVY}"/>'
-        f'<g mask="url(#fd)">{graphic(gx0, gx1, gy0, gy1)}</g>{text}</svg>\n'
+        f'{graphic(gx0, gx1, gy0, gy1)}{text}</svg>\n'
     )
 
 
