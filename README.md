@@ -1,3 +1,10 @@
+<p>
+  <picture>
+    <source media="(max-width: 600px)" srcset="assets/readme/header-mobile.svg">
+    <img src="assets/readme/header.svg" alt="ggplot-rs · ggplot2's Grammar of Graphics, in Rust" width="1200">
+  </picture>
+</p>
+
 # ggplot-rs
 
 [![CI](https://github.com/sipemu/ggplot-rs/actions/workflows/ci.yml/badge.svg)](https://github.com/sipemu/ggplot-rs/actions/workflows/ci.yml)
