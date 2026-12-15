@@ -129,6 +129,8 @@ pub struct GGPlot {
     pub(crate) svg_classes: bool,
     /// [`GGPlot::direct_labels`] (#543).
     pub(crate) direct_labels: bool,
+    /// [`GGPlot::default_titles`]: title unnamed scales by what they map.
+    pub(crate) default_titles: bool,
     /// [`GGPlot::legend_inside_auto`]'s settings, if set (#332).
     pub(crate) legend_auto: Option<LegendAuto>,
     /// Panel aspect ratio used when the theme sets none (helpers such as
@@ -223,6 +225,7 @@ impl GGPlot {
             clip: true,
             svg_classes: false,
             direct_labels: false,
+            default_titles: true,
             legend_auto: None,
             default_aspect_ratio: None,
             hide_position_guides: false,
@@ -3573,6 +3576,17 @@ impl GGPlot {
         self
     }
 
+    /// Whether an unnamed scale is titled by what it maps — its column, else
+    /// the stat's computed variable (`count`, `density`), as in ggplot2 (the
+    /// default, `true`). `false` leaves such scales untitled: for callers
+    /// whose column names are internal (generated SQL aliases) and that set
+    /// every title they want with [`xlab`](Self::xlab),
+    /// [`ylab`](Self::ylab) or a guide title.
+    pub fn default_titles(mut self, on: bool) -> Self {
+        self.default_titles = on;
+        self
+    }
+
     /// Whether the data layers are clipped to the panel — ggplot2's
     /// `coord_*(clip = "on")` (the default) or `clip = "off"` (`false`),
     /// which lets marks and labels at the edge draw past it (#411).
@@ -4510,7 +4524,11 @@ impl GGPlot {
         let x_label = plot.labels.x.clone();
         let y_label = plot.labels.y.clone();
         let guide_titles = plot.guide_legend.titles.clone();
-        let default_titles = plot.default_scale_titles();
+        let default_titles = if plot.default_titles {
+            plot.default_scale_titles()
+        } else {
+            Vec::new()
+        };
 
         let mut built = PlotBuilder::build(plot)?;
 
@@ -5538,27 +5556,10 @@ impl GGPlot {
                     .iter()
                     .map(|g| (g.title_offset(&built.theme) + g.height - key_h).max(0.0))
                     .fold(0.0_f64, f64::max);
-                // A discrete legend's title sits above its row of keys.
-                let titled = legend_aes.iter().any(|aes| {
-                    built.scales.get(aes).is_some_and(|s| {
-                        s.is_discrete()
-                            && !built
-                                .guide_legend
-                                .title
-                                .as_deref()
-                                .unwrap_or_else(|| s.name())
-                                .is_empty()
-                    })
-                });
-                let title = if titled {
-                    built.theme.legend_title.size + 4.0
-                } else {
-                    0.0
-                };
-                extras.continuous_horizontal_legend_extra_height = extras
-                    .continuous_horizontal_legend_extra_height
-                    .max(custom)
-                    .max(title);
+                // (A discrete legend's title sits left of its keys, ggplot2's
+                // `legend.title.position = "left"`: no extra height.)
+                extras.continuous_horizontal_legend_extra_height =
+                    extras.continuous_horizontal_legend_extra_height.max(custom);
             }
         }
 

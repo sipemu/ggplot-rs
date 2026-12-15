@@ -5,6 +5,21 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.76.0] — 2026-12-15
+
+### Added
+- `GGPlot::default_titles(false)` (spec: `"default_titles": false`): unnamed
+  scales stay untitled instead of taking the mapped column's or the stat's
+  name — for callers whose column names are generated aliases and who set
+  every title they want themselves.
+
+### Changed
+- A horizontal (`Top` / `Bottom`) discrete legend draws its title left of
+  its keys, centred on the first row — ggplot2's default
+  `legend.title.position = "left"` for a horizontal guide — instead of
+  above them. The title no longer adds band height; its width comes off
+  the row the keys wrap in. A horizontal colourbar keeps its title above.
+
 ## [0.75.0] — 2026-12-11
 
 ggplot2 4.0.3 parity fixes for issues #605–#625 reported by @fu050409, with
