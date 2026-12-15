@@ -406,11 +406,8 @@ fn horizontal_guide_height(
         );
     }
     let breaks = scale.breaks();
-    let title_offset = if title.is_empty() {
-        0.0
-    } else {
-        theme.legend_title.size + 4.0
-    };
+    // the title sits left of the keys (ggplot2's horizontal default)
+    let title_offset = 0.0;
     let key = theme.legend_key_height.max(
         theme
             .legend_key_width
@@ -732,13 +729,26 @@ fn draw_discrete_legend_at(
     } else {
         Some(theme.legend_title.family.clone())
     };
+    // A horizontal legend's title sits left of its keys, centred on the
+    // first row (ggplot2's `legend.title.position = "left"`); a vertical
+    // one's above them.
+    let title_left = if is_horizontal {
+        left_title_width(title, theme)
+    } else {
+        0.0
+    };
     let title_offset = if !title.is_empty() {
+        let at = if is_horizontal {
+            (legend_x, legend_y + swatch_size / 2.0)
+        } else {
+            (legend_x, legend_y)
+        };
         backend.set_element_class(Some("gg-legend gg-legend-title"));
         crate::render::rich::draw(
             backend,
             theme.rich_text,
             title,
-            (legend_x, legend_y),
+            at,
             &TextStyle {
                 color: theme.legend_title.color,
                 size: theme.legend_title.size,
@@ -750,10 +760,15 @@ fn draw_discrete_legend_at(
                 bg_r: 0.0,
             },
         )?;
-        theme.legend_title.size + 4.0
+        if is_horizontal {
+            0.0
+        } else {
+            theme.legend_title.size + 4.0
+        }
     } else {
         0.0
     };
+    let legend_x = legend_x + title_left;
 
     let items_y = legend_y + title_offset;
 
@@ -825,7 +840,7 @@ fn draw_discrete_legend_at(
                 is_horizontal,
             )?;
             return Ok(if is_horizontal {
-                extent
+                title_left + extent
             } else {
                 title_offset + extent
             });
@@ -915,7 +930,7 @@ fn draw_discrete_legend_at(
     }
 
     if is_horizontal {
-        Ok(cur_x - legend_x) // width used
+        Ok(title_left + cur_x - legend_x) // width used
     } else {
         Ok(title_offset + keys_height)
     }
@@ -1792,6 +1807,16 @@ fn legend_pitch(label: &str, theme: &Theme) -> f64 {
     legacy.max(measured)
 }
 
+/// The room a horizontal (`Top`/`Bottom`) legend's title takes left of its
+/// keys — ggplot2's `legend.title.position = "left"`, its default for a
+/// horizontal guide — or 0 without a title.
+pub(crate) fn left_title_width(title: &str, theme: &Theme) -> f64 {
+    if title.is_empty() || !theme.legend_title.visible {
+        return 0.0;
+    }
+    crate::render::text::text_width(title, theme.legend_title.size) + theme.legend_spacing * 2.0
+}
+
 /// Plan a non-default legend layout (B3-2, D7). `avail_width` is the
 /// horizontal room for a horizontal legend's flow-pack / overflow check
 /// (`plot_area.x + plot_area.width - legend_x`); `avail_height` only feeds
@@ -2062,11 +2087,17 @@ pub(crate) fn plan_all_legends(
         // digit width so the resulting row count doesn't depend on which
         // frame's counts happen to be measured.
         let layout_breaks = scale.breaks_for_layout();
+        let title = guide.title.as_deref().unwrap_or_else(|| scale.name());
+        let keys_width = if is_horizontal {
+            (per_guide_width - left_title_width(title, theme)).max(0.0)
+        } else {
+            per_guide_width
+        };
         if let Some(plan) = plan_legend(
             &layout_breaks,
             &validated_guide,
             theme,
-            per_guide_width,
+            keys_width,
             avail_height,
             is_horizontal,
         ) {
@@ -2471,6 +2502,7 @@ fn draw_legend_planned_inner(
                     backend,
                     guide,
                     plan,
+                    is_horizontal,
                 )?;
                 if is_horizontal {
                     // Each discrete guide gets an equal share of the row
@@ -2539,6 +2571,7 @@ fn draw_discrete_legend_grid(
     backend: &mut dyn DrawBackend,
     guide: &GuideLegend,
     plan: &LegendPlan,
+    is_horizontal: bool,
 ) -> Result<f64, RenderError> {
     let (_, scale) = &group[0];
     let mut breaks = scale.breaks();
@@ -2566,13 +2599,26 @@ fn draw_discrete_legend_grid(
     } else {
         Some(theme.legend_title.family.clone())
     };
+    // A horizontal legend's title sits left of its keys, centred on the
+    // first row (ggplot2's `legend.title.position = "left"`); a vertical
+    // one's above them.
+    let title_left = if is_horizontal {
+        left_title_width(title, theme)
+    } else {
+        0.0
+    };
     let title_offset = if !title.is_empty() {
+        let at = if is_horizontal {
+            (legend_x, legend_y + swatch_size / 2.0)
+        } else {
+            (legend_x, legend_y)
+        };
         backend.set_element_class(Some("gg-legend gg-legend-title"));
         crate::render::rich::draw(
             backend,
             theme.rich_text,
             title,
-            (legend_x, legend_y),
+            at,
             &TextStyle {
                 color: theme.legend_title.color,
                 size: theme.legend_title.size,
@@ -2584,10 +2630,15 @@ fn draw_discrete_legend_grid(
                 bg_r: 0.0,
             },
         )?;
-        theme.legend_title.size + 4.0
+        if is_horizontal {
+            0.0
+        } else {
+            theme.legend_title.size + 4.0
+        }
     } else {
         0.0
     };
+    let legend_x = legend_x + title_left;
     let items_y = legend_y + title_offset;
 
     for entry in &plan.entries {

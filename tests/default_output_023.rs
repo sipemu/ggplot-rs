@@ -235,11 +235,11 @@ fn expected() -> Vec<(&'static str, u64)> {
         // #581: six default point shapes, with blank glyphs for levels seven and eight.
         (
             "two_discrete_guides",
-            0xb169b2ce7ec28a52, /* #408 hue_pal; #581 shapes; #571 size units */
+            0x8b6741b76e3e9f42, /* #408 hue_pal; #581 shapes; #571 size units; title left of a horizontal legend */
         ),
         (
             "one_discrete_guide",
-            0x753fc71c8d53c299, /* #408 hue_pal default palette */
+            0xff6490cc872667f6, /* #408 hue_pal default palette; title left of a horizontal legend */
         ),
         (
             "ncol_fits",

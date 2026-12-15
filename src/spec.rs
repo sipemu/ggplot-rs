@@ -88,6 +88,9 @@ pub struct PlotSpec {
     /// Tag axes, grid, legend, strips and titles with semantic CSS classes
     /// (`gg-axis-text`, `gg-legend-key`, …; #465).
     pub svg_classes: Option<bool>,
+    /// Title unnamed scales by what they map (default `true`, as ggplot2);
+    /// `false` leaves them untitled.
+    pub default_titles: Option<bool>,
     /// Shaded regions under the data: `[{ "x": [lo, hi] }]` or `"y"`, plus
     /// `fill` (`"#rrggbb"`), `alpha`, `label`. Dates as `"YYYY-MM-DD"`.
     #[serde(default)]
@@ -1110,6 +1113,9 @@ pub fn build_plot_with_data(
     }
     if spec.svg_classes == Some(true) {
         plot = plot.svg_semantic_classes(true);
+    }
+    if let Some(on) = spec.default_titles {
+        plot = plot.default_titles(on);
     }
     if let Some(l) = &spec.legend {
         plot = match l {

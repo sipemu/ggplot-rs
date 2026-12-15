@@ -438,6 +438,7 @@ impl PlotBuilder {
             clip,
             svg_classes,
             direct_labels,
+            default_titles: _,
             legend_auto: _,
             locale,
             svg_root_data: _,
