@@ -58,10 +58,10 @@ export interface LayerParams {
   span?: number;
   /** smooth: draw the confidence ribbon (default true). */
   se?: boolean;
-  /** hline (required). */
-  yintercept?: number;
-  /** vline (required). */
-  xintercept?: number;
+  /** hline (required): a number, or a date "YYYY-MM-DD" on a date axis. */
+  yintercept?: number | string;
+  /** vline (required): a number, or a date "YYYY-MM-DD" on a date axis. */
+  xintercept?: number | string;
   /** abline (slope required, intercept default 0). */
   slope?: number;
   intercept?: number;

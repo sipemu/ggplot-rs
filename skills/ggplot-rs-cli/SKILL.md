@@ -85,7 +85,7 @@ as-is while `bar` counts rows per `--x`; `boxplot`/`violin` want a discrete
 `--param KEY=VALUE` (repeatable) sets a geom parameter on every layer. VALUE is
 JSON if it parses, a comma list becomes an array, anything else is a string.
 Keys: `bins` (histogram), `method` (`lm`/`loess`) `span` `se` (smooth),
-`yintercept` `xintercept` `slope` `intercept` (reference lines), `levels`
+`yintercept` `xintercept` (a number, or a `YYYY-MM-DD` date on a date axis) `slope` `intercept` (reference lines), `levels`
 (sunburst/icicle), `rows` (waffle/parliament), `box_size` `reversal`
 (renko/point_figure), `shape` (tilemap: square/hexagon/circle/diamond), `speed`
 `direction` (windbarb columns), `rankdir` (dag: tb/lr), `marked` (dag: nodes ringed, e.g. an adjustment set, `--param 'marked=["age"]'`), `nodes` (dag nodes table, JSON columns keyed by `id`: belief bars `{"id":[..],"state":[..],"value":[..],"ref":[..]}`; `shape` box/rect/diamond/double, `fill` "#RRGGBB", `rank` a pinned layer), `censor` (censor_marks column), `projection`

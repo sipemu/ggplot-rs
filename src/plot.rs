@@ -4600,15 +4600,16 @@ impl GGPlot {
             }
         }
 
-        // Apply user label overrides to scales
-        if let Some(ref label) = x_label {
-            if let Some(s) = built.scales.get_mut(&crate::aes::Aesthetic::X) {
-                s.set_name(label);
-            }
-        }
-        if let Some(ref label) = y_label {
-            if let Some(s) = built.scales.get_mut(&crate::aes::Aesthetic::Y) {
-                s.set_name(label);
+        // Apply user label overrides to scales — the per-panel ones of free
+        // facet scales too, which the grid's axis titles are drawn from (#659).
+        for scales in std::iter::once(&mut built.scales).chain(built.panel_scales.iter_mut()) {
+            for (aes, label) in [
+                (crate::aes::Aesthetic::X, &x_label),
+                (crate::aes::Aesthetic::Y, &y_label),
+            ] {
+                if let (Some(label), Some(s)) = (label, scales.get_mut(&aes)) {
+                    s.set_name(label);
+                }
             }
         }
 

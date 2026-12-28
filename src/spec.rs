@@ -144,7 +144,13 @@ impl BandSpec {
 /// `"…THH:MM[:SS]"` or `"… HH:MM[:SS]"`) as seconds since 1970-01-01 — the
 /// unit of a date axis.
 fn band_pos(v: &J) -> Result<f64, String> {
-    let bad = || format!("bands: '{v}' is not a number or a YYYY-MM-DD date");
+    position_value(v).map_err(|e| format!("bands: {e}"))
+}
+
+/// A position on an axis: a number, or a date string as in [`band_pos`]
+/// (seconds since 1970-01-01, the unit of a date axis).
+fn position_value(v: &J) -> Result<f64, String> {
+    let bad = || format!("'{v}' is not a number or a YYYY-MM-DD date");
     match v {
         J::Number(n) => n.as_f64().ok_or_else(bad),
         J::String(s) => {
@@ -173,6 +179,15 @@ fn band_pos(v: &J) -> Result<f64, String> {
         }
         _ => Err(bad()),
     }
+}
+
+/// serde: an optional number or date string ([`position_value`]), for
+/// `xintercept` / `yintercept` on a date axis (#659).
+fn de_position<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<f64>, D::Error> {
+    let v: Option<J> = Option::deserialize(d)?;
+    v.map(|v| position_value(&v))
+        .transpose()
+        .map_err(serde::de::Error::custom)
 }
 
 #[derive(Deserialize, Default)]
@@ -212,9 +227,11 @@ pub struct LayerParams {
     pub span: Option<f64>,
     /// smooth: draw the confidence ribbon (default true).
     pub se: Option<bool>,
-    /// hline.
+    /// hline: a number, or a date (`"YYYY-MM-DD"`) on a date axis.
+    #[serde(default, deserialize_with = "de_position")]
     pub yintercept: Option<f64>,
-    /// vline.
+    /// vline: a number, or a date (`"YYYY-MM-DD"`) on a date axis.
+    #[serde(default, deserialize_with = "de_position")]
     pub xintercept: Option<f64>,
     /// abline.
     pub slope: Option<f64>,
@@ -2972,6 +2989,44 @@ mod tests {
         ))
         .unwrap_err();
         assert!(e.contains("alpha"), "{e}");
+    }
+
+    #[test]
+    fn axis_titles_with_facets_659() {
+        for facet in [
+            r#"{"wrap": "g"}"#,
+            r#"{"cols": "g"}"#,
+            r#"{"rows": "g"}"#,
+            r#"{"wrap": "g", "scales": "free"}"#,
+            r#"{"wrap": "g", "ncol": 1}"#,
+            r#"{"wrap": "g", "scales": "free_y"}"#,
+        ] {
+            let svg = render(&format!(
+                r#"{{ {DATA}, "aes": {{"x": "x", "y": "y"}},
+                   "layers": [{{"geom": "point"}}], "facet": {facet},
+                   "labels": {{"x": "Horizontal", "y": "Vertical"}} }}"#
+            ))
+            .unwrap();
+            assert!(svg.contains(">Horizontal<"), "{facet}: {svg}");
+            assert!(svg.contains(">Vertical<"), "{facet}: {svg}");
+        }
+    }
+
+    #[test]
+    fn vline_at_a_date_659() {
+        let spec = |x: &str| {
+            format!(
+                r#"{{ "data": {{"d": ["2024-01-01", "2024-03-01", "2024-06-01"], "v": [1, 3, 2]}},
+                   "aes": {{"x": "d", "y": "v"}},
+                   "layers": [{{"geom": "line"}}, {{"geom": "vline", "params": {{"xintercept": {x}}}}}] }}"#
+            )
+        };
+        let by_date = render(&spec(r#""2024-03-01""#)).unwrap();
+        let secs = crate::stat::calendar::days_from_civil(2024, 3, 1) * 86_400;
+        let by_secs = render(&spec(&secs.to_string())).unwrap();
+        assert_eq!(by_date, by_secs);
+        let e = render(&spec(r#""March""#)).unwrap_err();
+        assert!(e.contains("not a number or a YYYY-MM-DD date"), "{e}");
     }
 
     #[test]
