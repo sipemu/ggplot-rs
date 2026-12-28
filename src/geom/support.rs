@@ -34,6 +34,70 @@ pub(crate) fn row_groups(data: &DataFrame) -> Vec<Vec<usize>> {
     groups.into_values().collect()
 }
 
+/// Is a value missing (NA / SQL NULL, or a NaN float)?
+pub(crate) fn is_missing(v: &Value) -> bool {
+    match v {
+        Value::Na => true,
+        Value::Float(f) => f.is_nan(),
+        _ => false,
+    }
+}
+
+/// Break each drawing group at rows where any of `cols` is missing, as
+/// ggplot2's `geom_path`/`geom_line`/`geom_ribbon` do: missing rows are
+/// dropped and the rows on either side become separate groups. Rows of a
+/// group are taken in the order given by `order` (e.g. by x for a line;
+/// row order for a path). Returns `None` when no such row exists, so the
+/// caller draws `data` unchanged.
+pub(crate) fn split_at_missing(
+    data: &DataFrame,
+    cols: &[&str],
+    order: Option<&dyn Fn(usize) -> f64>,
+) -> Option<DataFrame> {
+    let checked: Vec<&[Value]> = cols.iter().filter_map(|c| data.column(c)).collect();
+    let missing = |i: usize| checked.iter().any(|c| is_missing(&c[i]));
+    if !(0..data.nrows()).any(missing) {
+        return None;
+    }
+    let mut rows = Vec::new();
+    let mut run_ids = Vec::new();
+    let mut run = 0i64;
+    for mut group in row_groups(data) {
+        if let Some(key) = order {
+            group.sort_by(|&a, &b| key(a).total_cmp(&key(b)));
+        }
+        let mut open = false;
+        for i in group {
+            if missing(i) {
+                if open {
+                    run += 1;
+                    open = false;
+                }
+                continue;
+            }
+            rows.push(i);
+            run_ids.push(Value::Integer(run));
+            open = true;
+        }
+        if open {
+            run += 1;
+        }
+    }
+    let mut out = DataFrame::new();
+    for name in data.column_names() {
+        if name == "group" {
+            continue;
+        }
+        let col = data.column(name).unwrap_or_default();
+        out.add_column(
+            name.to_string(),
+            rows.iter().map(|&i| col[i].clone()).collect(),
+        );
+    }
+    out.add_column("group".into(), run_ids);
+    Some(out)
+}
+
 /// Does a column hold categories (any string or boolean) rather than numbers?
 pub(crate) fn is_discrete(values: &[Value]) -> bool {
     values

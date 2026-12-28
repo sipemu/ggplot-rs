@@ -852,6 +852,26 @@ impl PlotBuilder {
         let removed = keep.iter().filter(|&&k| !k).count();
         if removed > 0 && !keep_as_break {
             Self::retain_rows(data, &keep);
+        } else if removed > 0 {
+            // A kept break must map to a non-finite pixel position: a numeric
+            // scale maps `Value::Na` to 0 (the panel edge), so a SQL NULL
+            // would pull the line there instead of breaking it (#656).
+            // Discrete columns keep their `Na` (it may be a level).
+            for col in POSITION_COLS {
+                if exclude.contains(col) {
+                    continue;
+                }
+                if let Some(values) = data.column_mut(col) {
+                    let numeric = !values.iter().any(|v| {
+                        matches!(v, crate::data::Value::Str(_) | crate::data::Value::Bool(_))
+                    });
+                    if numeric {
+                        for v in values.iter_mut().filter(|v| v.is_na()) {
+                            *v = crate::data::Value::Float(f64::NAN);
+                        }
+                    }
+                }
+            }
         }
         removed
     }
