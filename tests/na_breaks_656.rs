@@ -71,3 +71,43 @@ fn na_ymin_splits_geom_ribbon() {
         .unwrap();
     assert_eq!(polys(&split), polys(&whole) + 1, "{split}");
 }
+
+#[test]
+fn na_ymin_splits_geom_stepribbon() {
+    let polys = |svg: &str| svg.matches("<polygon").count();
+    let split = GGPlot::new(data())
+        .aes(Aes::new().x("x").ymin("lo").ymax("hi"))
+        .geom_stepribbon()
+        .render_svg_native_with_size(400, 300)
+        .unwrap();
+    let whole = GGPlot::new(data())
+        .aes(Aes::new().x("x").ymin("hi").ymax("hi"))
+        .geom_stepribbon()
+        .render_svg_native_with_size(400, 300)
+        .unwrap();
+    assert_eq!(polys(&split), polys(&whole) + 1, "{split}");
+}
+
+#[test]
+fn a_discrete_x_keeps_its_na_while_a_missing_y_breaks_the_line() {
+    // Discrete position columns keep `Na` (it can be a level); only the
+    // numeric y turns into a break.
+    let s = |v: &str| Value::Str(v.into());
+    let f = |v: f64| Value::Float(v);
+    let data = vec![
+        (
+            "x".to_string(),
+            vec![s("a"), s("b"), s("c"), s("d"), s("e")],
+        ),
+        (
+            "y".to_string(),
+            vec![f(1.0), f(2.0), Value::Na, f(3.0), f(2.0)],
+        ),
+    ];
+    let svg = GGPlot::new(data)
+        .aes(Aes::new().x("x").y("y"))
+        .geom_line()
+        .render_svg_native_with_size(400, 300)
+        .unwrap();
+    assert_eq!(svg.matches("gg-mark gg-line").count(), 2, "{svg}");
+}
