@@ -727,6 +727,21 @@ impl PlotBuilder {
                         Some((aes.clone(), levels))
                     })
                     .collect(),
+                discrete_positions: crate::guide::legend::LEGEND_AESTHETICS
+                    .iter()
+                    .filter(|aes| bl.shows_legend_for(aes).is_none())
+                    .filter_map(|aes| {
+                        let scale = scale_set
+                            .get(aes)
+                            .filter(|scale| scale.legend_keys_match_data())?;
+                        let values = bl.data.column(aes.col_name())?;
+                        let mut positions: Vec<f64> =
+                            values.iter().map(|value| scale.map(value)).collect();
+                        positions.sort_by(f64::total_cmp);
+                        positions.dedup();
+                        Some((aes.clone(), positions))
+                    })
+                    .collect(),
                 aesthetics: crate::guide::legend::LEGEND_AESTHETICS
                     .iter()
                     .filter(|a| bl.data.has_column(a.col_name()))
