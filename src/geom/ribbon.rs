@@ -146,6 +146,8 @@ impl Default for GeomRibbon {
 }
 
 impl Geom for GeomRibbon {
+    super::layer_constants!(Fill => fill, Alpha => alpha);
+
     fn key_fill(&self) -> Option<((u8, u8, u8), f64)> {
         Some((self.fill, self.alpha))
     }
@@ -225,6 +227,8 @@ impl GeomStepribbon {
 }
 
 impl Geom for GeomStepribbon {
+    super::layer_constants!(Fill => fill, Alpha => alpha);
+
     fn key_fill(&self) -> Option<((u8, u8, u8), f64)> {
         Some((self.fill, self.alpha))
     }

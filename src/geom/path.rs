@@ -70,6 +70,8 @@ impl GeomPath {
 }
 
 impl Geom for GeomPath {
+    super::layer_constants!(Colour => color, Linewidth => width, Alpha => alpha);
+
     fn draw(
         &self,
         data: &DataFrame,

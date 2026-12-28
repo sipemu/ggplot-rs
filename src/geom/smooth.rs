@@ -70,6 +70,8 @@ impl GeomSmooth {
 }
 
 impl Geom for GeomSmooth {
+    super::layer_constants!(Colour => color, Fill => fill, Alpha => alpha, Linewidth => line_width);
+
     fn draw(
         &self,
         data: &DataFrame,

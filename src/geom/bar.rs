@@ -32,6 +32,8 @@ impl Default for GeomBar {
 }
 
 impl Geom for GeomBar {
+    super::layer_constants!(Fill => fill, Colour => color, Alpha => alpha);
+
     fn key_fill(&self) -> Option<((u8, u8, u8), f64)> {
         Some((self.fill, self.alpha))
     }
