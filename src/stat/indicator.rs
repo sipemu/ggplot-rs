@@ -249,7 +249,7 @@ impl Stat for StatIndicator {
                         };
                         pv += typical * vol[i];
                         vv += vol[i];
-                        (vv > 0.0).then(|| pv / vv)
+                        (vv > 0.0).then_some(pv / vv)
                     })
                     .collect();
                 set_y(&mut val, out);
