@@ -58,10 +58,10 @@ export interface LayerParams {
   span?: number;
   /** smooth: draw the confidence ribbon (default true). */
   se?: boolean;
-  /** hline (required). */
-  yintercept?: number;
-  /** vline (required). */
-  xintercept?: number;
+  /** hline (required): a number, or a date "YYYY-MM-DD" on a date axis. */
+  yintercept?: number | string;
+  /** vline (required): a number, or a date "YYYY-MM-DD" on a date axis. */
+  xintercept?: number | string;
   /** abline (slope required, intercept default 0). */
   slope?: number;
   intercept?: number;
@@ -127,6 +127,20 @@ export interface LayerParams {
   connection?: "hv" | "vh" | "mid" | "linear";
   /** stat "summary_hex": summary of the raw `z` column (default "mean"). */
   fun?: "mean" | "median" | "min" | "max" | "sum";
+  /** Constant colour of every mark (`"#rrggbb"` or a basic R colour name), as `geom_line(colour = "grey")`; no legend. */
+  colour?: string;
+  /** Alias of `colour`. */
+  color?: string;
+  /** Constant fill colour (`"#rrggbb"` or a basic R colour name). */
+  fill?: string;
+  /** Constant opacity in [0, 1], as `geom_ribbon(alpha = 0.25)`. */
+  alpha?: number;
+  /** Constant point / text size, as `geom_point(size = 1)`. */
+  size?: number;
+  /** Constant stroke width. */
+  linewidth?: number;
+  /** Constant stroke pattern (reference lines). */
+  linetype?: "solid" | "dashed" | "dotted" | "dashdot" | "longdash" | "twodash";
 }
 
 export type PositionName = "identity" | "stack" | "fill" | "dodge" | "dodge2" | "jitter" | "nudge";
@@ -307,6 +321,15 @@ export interface Labels {
   tag?: string;
   x?: string;
   y?: string;
+  /** Legend titles by aesthetic, as `labs(colour = "state")`; a title in `guides` wins. */
+  colour?: string;
+  color?: string;
+  fill?: string;
+  size?: string;
+  alpha?: string;
+  shape?: string;
+  linetype?: string;
+  linewidth?: string;
 }
 
 export type ThemePreset = "gray" | "grey" | "bw" | "minimal" | "classic" | "dark" | "light" | "void" | "linedraw" | "test";

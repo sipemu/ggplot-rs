@@ -32,6 +32,8 @@ impl Default for GeomPointrange {
 }
 
 impl Geom for GeomPointrange {
+    super::layer_constants!(Colour => color, Linewidth => width, Size => size, Alpha => alpha);
+
     fn draw(
         &self,
         data: &DataFrame,

@@ -1268,6 +1268,7 @@ impl PlotBuilder {
             tooltip_template,
             key_glyph,
             show_legend_aes,
+            constants,
         } = layer;
         let key_glyph = key_glyph.or_else(|| geom.key_glyph());
 
@@ -1306,6 +1307,18 @@ impl PlotBuilder {
             let has_fill = merged_mapping.get_mapping(&Aesthetic::Fill).is_some();
             if !has_color && !has_fill {
                 geom.set_series_color(color);
+            }
+        }
+
+        // Constant aesthetics (`geom_point(size = 1)`) win over the theme
+        // defaults and the primary colour applied above.
+        for constant in &constants {
+            if !geom.set_constant(constant) {
+                warnings.push(format!(
+                    "geom_{}: ignoring constant {} (the geom has no such setting)",
+                    geom.name(),
+                    constant.name()
+                ));
             }
         }
 

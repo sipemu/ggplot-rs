@@ -32,6 +32,8 @@ impl Default for GeomErrorbar {
 }
 
 impl Geom for GeomErrorbar {
+    super::layer_constants!(Colour => color, Linewidth => width, Alpha => alpha);
+
     fn draw(
         &self,
         data: &DataFrame,

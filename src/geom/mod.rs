@@ -105,6 +105,59 @@ pub struct GeomParams {
     pub alpha: Option<f64>,
 }
 
+/// A constant (unmapped) aesthetic for one layer, as ggplot2's
+/// `geom_point(size = 1)` or `geom_ribbon(alpha = 0.25)`: it applies to every
+/// mark of that layer and has no scale or legend. Set with
+/// [`GGPlot::layer_constant`](crate::plot::GGPlot::layer_constant).
+#[derive(Clone, Debug, PartialEq)]
+pub enum LayerConstant {
+    /// Stroke / outline colour (`colour = "grey"`).
+    Colour((u8, u8, u8)),
+    /// Fill colour.
+    Fill((u8, u8, u8)),
+    /// Opacity in `[0, 1]`.
+    Alpha(f64),
+    /// Point / text size.
+    Size(f64),
+    /// Stroke width.
+    Linewidth(f64),
+    /// Stroke pattern.
+    Linetype(crate::render::backend::Linetype),
+}
+
+impl LayerConstant {
+    /// The ggplot2 parameter name (`colour`, `fill`, `alpha`, …).
+    pub fn name(&self) -> &'static str {
+        match self {
+            LayerConstant::Colour(_) => "colour",
+            LayerConstant::Fill(_) => "fill",
+            LayerConstant::Alpha(_) => "alpha",
+            LayerConstant::Size(_) => "size",
+            LayerConstant::Linewidth(_) => "linewidth",
+            LayerConstant::Linetype(_) => "linetype",
+        }
+    }
+}
+
+/// Implements [`Geom::set_constant`] by assigning each listed constant to a
+/// geom field: `layer_constants!(Colour => color, Alpha => alpha)`.
+macro_rules! layer_constants {
+    ($($variant:ident => $field:ident),* $(,)?) => {
+        #[allow(clippy::clone_on_copy)]
+        fn set_constant(&mut self, constant: &$crate::geom::LayerConstant) -> bool {
+            match constant {
+                $($crate::geom::LayerConstant::$variant(v) => {
+                    self.$field = v.clone();
+                    true
+                })*
+                #[allow(unreachable_patterns)]
+                _ => false,
+            }
+        }
+    };
+}
+pub(crate) use layer_constants;
+
 /// Trait for geometric objects that draw data on the plot.
 pub trait Geom: Send + Sync {
     /// Draw this geometry.
@@ -145,6 +198,13 @@ pub trait Geom: Send + Sync {
     /// no color/fill aesthetic mapped, so an explicit mapping always wins. The
     /// default is a no-op; series geoms override it.
     fn set_series_color(&mut self, _color: (u8, u8, u8)) {}
+
+    /// Set a constant (unmapped) aesthetic for this layer
+    /// ([`LayerConstant`]). Returns `false` when this geom has no such
+    /// setting, so callers can report it. A mapped aesthetic still wins.
+    fn set_constant(&mut self, _constant: &LayerConstant) -> bool {
+        false
+    }
 
     /// Recolour this geom's *built-in default* colour/fill from the theme's
     /// ink/paper/accent palette (B2-7's `element_geom`), called once per

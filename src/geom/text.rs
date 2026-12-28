@@ -123,6 +123,8 @@ impl Default for GeomText {
 }
 
 impl Geom for GeomText {
+    super::layer_constants!(Colour => color, Alpha => alpha, Size => size);
+
     fn draw(
         &self,
         data: &DataFrame,
@@ -392,6 +394,8 @@ impl Default for GeomLabel {
 }
 
 impl Geom for GeomLabel {
+    super::layer_constants!(Colour => color, Fill => fill, Alpha => alpha, Size => size);
+
     fn draw(
         &self,
         data: &DataFrame,

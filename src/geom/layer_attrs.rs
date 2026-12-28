@@ -59,6 +59,10 @@ impl Geom for LayerSvgAttrs {
         self.0.set_series_color(color);
     }
 
+    fn set_constant(&mut self, constant: &super::LayerConstant) -> bool {
+        self.0.set_constant(constant)
+    }
+
     fn apply_element_geom(&mut self, el: &crate::theme::elements::ElementGeom) {
         self.0.apply_element_geom(el);
     }

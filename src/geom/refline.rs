@@ -163,6 +163,8 @@ impl GeomHline {
 }
 
 impl Geom for GeomHline {
+    super::layer_constants!(Colour => color, Linewidth => width, Linetype => linetype, Alpha => alpha);
+
     fn draw(
         &self,
         data: &DataFrame,
@@ -260,6 +262,8 @@ impl GeomVline {
 }
 
 impl Geom for GeomVline {
+    super::layer_constants!(Colour => color, Linewidth => width, Linetype => linetype, Alpha => alpha);
+
     fn draw(
         &self,
         data: &DataFrame,
@@ -411,6 +415,8 @@ fn sample_segment(
 }
 
 impl Geom for GeomAbline {
+    super::layer_constants!(Colour => color, Linewidth => width, Linetype => linetype, Alpha => alpha);
+
     fn draw(
         &self,
         data: &DataFrame,

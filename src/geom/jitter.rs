@@ -36,6 +36,8 @@ impl Default for GeomJitter {
 }
 
 impl Geom for GeomJitter {
+    super::layer_constants!(Colour => color, Alpha => alpha, Size => size);
+
     fn draw(
         &self,
         data: &DataFrame,

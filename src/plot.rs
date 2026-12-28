@@ -96,6 +96,9 @@ pub struct Layer {
     pub key_glyph: Option<crate::guide::key::KeyGlyph>,
     /// Per-aesthetic `show.legend` ([`GGPlot::show_legend_for`]).
     pub show_legend_aes: Vec<(crate::aes::Aesthetic, bool)>,
+    /// Constant aesthetics ([`GGPlot::layer_constant`]), applied after the
+    /// theme's geom defaults so they win over them.
+    pub constants: Vec<crate::geom::LayerConstant>,
 }
 
 /// The top-level plot specification — builder pattern.
@@ -2078,6 +2081,7 @@ impl GGPlot {
             tooltip_template: None,
             key_glyph: None,
             show_legend_aes: Vec::new(),
+            constants: Vec::new(),
         });
         self
     }
@@ -2096,6 +2100,36 @@ impl GGPlot {
     pub fn position(mut self, pos: impl Position + 'static) -> Self {
         if let Some(layer) = self.layers.last_mut() {
             layer.position = Box::new(pos);
+        }
+        self
+    }
+
+    /// Set a constant aesthetic on the most recently added layer, as ggplot2's
+    /// `geom_point(size = 1)` or `geom_ribbon(alpha = 0.25)`: it applies to
+    /// every mark of that layer only, needs no column and has no legend. It
+    /// wins over the theme's geom defaults and `primary_color`; a mapped
+    /// aesthetic still wins over it. A geom without that setting ignores it
+    /// with a warning (see [`Geom::set_constant`](crate::geom::Geom::set_constant)).
+    ///
+    /// ```
+    /// use ggplot_rs::prelude::*;
+    /// use ggplot_rs::geom::LayerConstant;
+    /// let data = vec![
+    ///     ("x".to_string(), vec![Value::Float(1.0), Value::Float(2.0)]),
+    ///     ("y".to_string(), vec![Value::Float(3.0), Value::Float(4.0)]),
+    /// ];
+    /// let svg = GGPlot::new(data)
+    ///     .aes(Aes::new().x("x").y("y"))
+    ///     .geom_point()
+    ///     .layer_constant(LayerConstant::Size(1.0))
+    ///     .layer_constant(LayerConstant::Alpha(0.5))
+    ///     .render_svg_native()
+    ///     .unwrap();
+    /// assert!(svg.contains("<circle"));
+    /// ```
+    pub fn layer_constant(mut self, constant: crate::geom::LayerConstant) -> Self {
+        if let Some(layer) = self.layers.last_mut() {
+            layer.constants.push(constant);
         }
         self
     }
@@ -4566,15 +4600,16 @@ impl GGPlot {
             }
         }
 
-        // Apply user label overrides to scales
-        if let Some(ref label) = x_label {
-            if let Some(s) = built.scales.get_mut(&crate::aes::Aesthetic::X) {
-                s.set_name(label);
-            }
-        }
-        if let Some(ref label) = y_label {
-            if let Some(s) = built.scales.get_mut(&crate::aes::Aesthetic::Y) {
-                s.set_name(label);
+        // Apply user label overrides to scales — the per-panel ones of free
+        // facet scales too, which the grid's axis titles are drawn from (#659).
+        for scales in std::iter::once(&mut built.scales).chain(built.panel_scales.iter_mut()) {
+            for (aes, label) in [
+                (crate::aes::Aesthetic::X, &x_label),
+                (crate::aes::Aesthetic::Y, &y_label),
+            ] {
+                if let (Some(label), Some(s)) = (label, scales.get_mut(&aes)) {
+                    s.set_name(label);
+                }
             }
         }
 

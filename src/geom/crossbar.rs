@@ -34,6 +34,8 @@ impl Default for GeomCrossbar {
 }
 
 impl Geom for GeomCrossbar {
+    super::layer_constants!(Fill => fill, Colour => color, Alpha => alpha, Linewidth => line_width);
+
     fn draw(
         &self,
         data: &DataFrame,

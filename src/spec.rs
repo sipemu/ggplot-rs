@@ -144,7 +144,13 @@ impl BandSpec {
 /// `"…THH:MM[:SS]"` or `"… HH:MM[:SS]"`) as seconds since 1970-01-01 — the
 /// unit of a date axis.
 fn band_pos(v: &J) -> Result<f64, String> {
-    let bad = || format!("bands: '{v}' is not a number or a YYYY-MM-DD date");
+    position_value(v).map_err(|e| format!("bands: {e}"))
+}
+
+/// A position on an axis: a number, or a date string as in [`band_pos`]
+/// (seconds since 1970-01-01, the unit of a date axis).
+fn position_value(v: &J) -> Result<f64, String> {
+    let bad = || format!("'{v}' is not a number or a YYYY-MM-DD date");
     match v {
         J::Number(n) => n.as_f64().ok_or_else(bad),
         J::String(s) => {
@@ -173,6 +179,15 @@ fn band_pos(v: &J) -> Result<f64, String> {
         }
         _ => Err(bad()),
     }
+}
+
+/// serde: an optional number or date string ([`position_value`]), for
+/// `xintercept` / `yintercept` on a date axis (#659).
+fn de_position<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<f64>, D::Error> {
+    let v: Option<J> = Option::deserialize(d)?;
+    v.map(|v| position_value(&v))
+        .transpose()
+        .map_err(serde::de::Error::custom)
 }
 
 #[derive(Deserialize, Default)]
@@ -212,9 +227,11 @@ pub struct LayerParams {
     pub span: Option<f64>,
     /// smooth: draw the confidence ribbon (default true).
     pub se: Option<bool>,
-    /// hline.
+    /// hline: a number, or a date (`"YYYY-MM-DD"`) on a date axis.
+    #[serde(default, deserialize_with = "de_position")]
     pub yintercept: Option<f64>,
-    /// vline.
+    /// vline: a number, or a date (`"YYYY-MM-DD"`) on a date axis.
+    #[serde(default, deserialize_with = "de_position")]
     pub xintercept: Option<f64>,
     /// abline.
     pub slope: Option<f64>,
@@ -276,6 +293,22 @@ pub struct LayerParams {
     /// stat `"summary_hex"`: `"mean"` (default), `"median"`, `"min"`, `"max"`,
     /// `"sum"` of the raw `z` column.
     pub fun: Option<String>,
+    /// Constant colour of every mark in the layer (`"#rrggbb"` or a basic R
+    /// colour name), as ggplot2's `geom_line(colour = "grey")`: not mapped,
+    /// no legend. Also `color`.
+    #[serde(alias = "color")]
+    pub colour: Option<String>,
+    /// Constant fill colour (`"#rrggbb"` or a basic R colour name).
+    pub fill: Option<String>,
+    /// Constant opacity in `[0, 1]` (`geom_ribbon(alpha = 0.25)`).
+    pub alpha: Option<f64>,
+    /// Constant point / text size (`geom_point(size = 1)`).
+    pub size: Option<f64>,
+    /// Constant stroke width.
+    pub linewidth: Option<f64>,
+    /// Constant stroke pattern: `solid`, `dashed`, `dotted`, `dashdot`,
+    /// `longdash`, `twodash` (reference lines).
+    pub linetype: Option<String>,
 }
 
 impl LayerParams {
@@ -318,6 +351,12 @@ impl LayerParams {
             adjust,
             connection,
             fun,
+            colour,
+            fill,
+            alpha,
+            size,
+            linewidth,
+            linetype,
         } = other;
         macro_rules! set {
             ($($f:ident),*) => { $( if $f.is_some() { self.$f = $f; } )* };
@@ -356,7 +395,13 @@ impl LayerParams {
             bw,
             adjust,
             connection,
-            fun
+            fun,
+            colour,
+            fill,
+            alpha,
+            size,
+            linewidth,
+            linetype
         );
     }
 }
@@ -620,6 +665,16 @@ pub struct LabelsSpec {
     pub tag: Option<String>,
     pub x: Option<String>,
     pub y: Option<String>,
+    /// Legend titles by aesthetic, as ggplot2's `labs(colour = "state")`
+    /// (#657). A title set in `guides` wins.
+    #[serde(alias = "color")]
+    pub colour: Option<String>,
+    pub fill: Option<String>,
+    pub size: Option<String>,
+    pub alpha: Option<String>,
+    pub shape: Option<String>,
+    pub linetype: Option<String>,
+    pub linewidth: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -848,6 +903,8 @@ pub fn build_plot_with_data(
         };
         plot =
             add_geom(plot, &layer.geom, &layer.params).map_err(|e| format!("layers[{i}]: {e}"))?;
+        plot = apply_constants(plot, &layer.geom, &layer.params)
+            .map_err(|e| format!("layers[{i}].params: {e}"))?;
         if let Some(d) = &layer.data {
             let d = columns(d).map_err(|e| format!("layers[{i}].data: {e}"))?;
             for (k, v) in string_columns(&d) {
@@ -1155,6 +1212,20 @@ pub fn build_plot_with_data(
     }
     if let Some(t) = &l.y {
         plot = plot.ylab(t);
+    }
+    for (aes, title) in [
+        (Aesthetic::Color, &l.colour),
+        (Aesthetic::Fill, &l.fill),
+        (Aesthetic::Size, &l.size),
+        (Aesthetic::Alpha, &l.alpha),
+        (Aesthetic::Shape, &l.shape),
+        (Aesthetic::Linetype, &l.linetype),
+        (Aesthetic::Linewidth, &l.linewidth),
+    ] {
+        let from_guides = plot.guide_legend.titles.iter().any(|(a, _)| *a == aes);
+        if let Some(t) = title.as_ref().filter(|_| !from_guides) {
+            plot = plot.guide_title(aes, t);
+        }
     }
 
     Ok(plot)
@@ -1884,6 +1955,81 @@ fn position_scale(s: &PositionScaleSpec) -> Result<ScaleContinuous, String> {
         }
     }
     Ok(sc)
+}
+
+/// A layer's constant aesthetics (`params.colour`, `alpha`, `size`, …;
+/// #657), each checked against what the geom can take.
+fn apply_constants(mut plot: GGPlot, geom: &str, p: &LayerParams) -> Result<GGPlot, String> {
+    use crate::geom::LayerConstant as C;
+    let rgb = |c: &str| parse_colour(c).map(|c| (c.r, c.g, c.b));
+    let mut constants = Vec::new();
+    if let Some(c) = &p.colour {
+        constants.push(C::Colour(rgb(c)?));
+    }
+    if let Some(c) = &p.fill {
+        constants.push(C::Fill(rgb(c)?));
+    }
+    if let Some(a) = p.alpha {
+        if !(0.0..=1.0).contains(&a) {
+            return Err(format!("alpha must be in [0, 1], got {a}"));
+        }
+        constants.push(C::Alpha(a));
+    }
+    if let Some(v) = p.size {
+        constants.push(C::Size(v));
+    }
+    if let Some(v) = p.linewidth {
+        constants.push(C::Linewidth(v));
+    }
+    if let Some(l) = &p.linetype {
+        constants.push(C::Linetype(crate::theme::config::parse_linetype(l)?));
+    }
+    for c in constants {
+        let takes = plot
+            .layers
+            .last_mut()
+            .is_some_and(|layer| layer.geom.set_constant(&c));
+        if !takes {
+            return Err(format!("geom '{geom}' has no constant {}", c.name()));
+        }
+        plot = plot.layer_constant(c);
+    }
+    Ok(plot)
+}
+
+/// A colour: `"#rgb"` / `"#rrggbb"`, or a basic R colour name (`grey`,
+/// `grey0`–`grey100`, `black`, `white`, `red`, …).
+fn parse_colour(s: &str) -> Result<RGBAColor, String> {
+    if s.starts_with('#') {
+        return parse_hex(s);
+    }
+    let name = s.trim().to_ascii_lowercase().replace("gray", "grey");
+    if let Some(n) = name.strip_prefix("grey").filter(|n| !n.is_empty()) {
+        if let Some(v) = n.parse::<u32>().ok().filter(|v| *v <= 100) {
+            let g = (f64::from(v) * 2.55).round() as u8;
+            return Ok(RGBAColor::new(g, g, g));
+        }
+    }
+    let (r, g, b) = match name.as_str() {
+        "black" => (0, 0, 0),
+        "white" => (255, 255, 255),
+        "grey" => (190, 190, 190),
+        "darkgrey" => (169, 169, 169),
+        "lightgrey" => (211, 211, 211),
+        "red" => (255, 0, 0),
+        "green" => (0, 255, 0),
+        "blue" => (0, 0, 255),
+        "orange" => (255, 165, 0),
+        "purple" => (160, 32, 240),
+        "steelblue" => (70, 130, 180),
+        "darkblue" => (0, 0, 139),
+        "darkred" => (139, 0, 0),
+        "darkgreen" => (0, 100, 0),
+        "firebrick" => (178, 34, 34),
+        "navy" => (0, 0, 128),
+        _ => return parse_hex(s),
+    };
+    Ok(RGBAColor::new(r, g, b))
 }
 
 /// `"#rgb"` / `"#rrggbb"` → color.
@@ -2815,6 +2961,137 @@ mod tests {
             .unwrap_or_else(|e| panic!("{coord}: {e}"));
             assert!(svg.contains("<circle"), "{coord}");
         }
+    }
+
+    #[test]
+    fn layer_constants_657() {
+        // alpha / size / colour as layer params, not mapped.
+        let svg = render(&format!(
+            r##"{{ {DATA}, "aes": {{"x": "x", "y": "y"}},
+               "layers": [{{"geom": "point", "params": {{"size": 4, "alpha": 0.4, "colour": "#ff0000"}}}},
+                          {{"geom": "line", "params": {{"color": "grey70", "linewidth": 2}}}},
+                          {{"geom": "hline", "params": {{"yintercept": 2, "linetype": "dashed"}}}}] }}"##
+        ))
+        .unwrap();
+        assert!(svg.contains("#FF0000") || svg.contains("#ff0000"), "{svg}");
+        assert!(svg.contains("0.4"), "{svg}");
+        assert!(svg.contains("#B3B3B3") || svg.contains("#b3b3b3"), "{svg}");
+        // A constant the geom has no setting for is an error, not ignored.
+        let e = render(&format!(
+            r#"{{ {DATA}, "aes": {{"x": "x", "y": "y"}},
+               "layers": [{{"geom": "line", "params": {{"size": 3}}}}] }}"#
+        ))
+        .unwrap_err();
+        assert!(e.contains("layers[0].params") && e.contains("size"), "{e}");
+        let e = render(&format!(
+            r#"{{ {DATA}, "aes": {{"x": "x", "y": "y"}},
+               "layers": [{{"geom": "point", "params": {{"alpha": 2}}}}] }}"#
+        ))
+        .unwrap_err();
+        assert!(e.contains("alpha"), "{e}");
+    }
+
+    #[test]
+    fn axis_titles_with_facets_659() {
+        for facet in [
+            r#"{"wrap": "g"}"#,
+            r#"{"cols": "g"}"#,
+            r#"{"rows": "g"}"#,
+            r#"{"wrap": "g", "scales": "free"}"#,
+            r#"{"wrap": "g", "ncol": 1}"#,
+            r#"{"wrap": "g", "scales": "free_y"}"#,
+        ] {
+            let svg = render(&format!(
+                r#"{{ {DATA}, "aes": {{"x": "x", "y": "y"}},
+                   "layers": [{{"geom": "point"}}], "facet": {facet},
+                   "labels": {{"x": "Horizontal", "y": "Vertical"}} }}"#
+            ))
+            .unwrap();
+            assert!(svg.contains(">Horizontal<"), "{facet}: {svg}");
+            assert!(svg.contains(">Vertical<"), "{facet}: {svg}");
+        }
+    }
+
+    #[test]
+    fn vline_at_a_date_659() {
+        let spec = |x: &str| {
+            format!(
+                r#"{{ "data": {{"d": ["2024-01-01", "2024-03-01", "2024-06-01"], "v": [1, 3, 2]}},
+                   "aes": {{"x": "d", "y": "v"}},
+                   "layers": [{{"geom": "line"}}, {{"geom": "vline", "params": {{"xintercept": {x}}}}}] }}"#
+            )
+        };
+        let by_date = render(&spec(r#""2024-03-01""#)).unwrap();
+        let secs = crate::stat::calendar::days_from_civil(2024, 3, 1) * 86_400;
+        let by_secs = render(&spec(&secs.to_string())).unwrap();
+        assert_eq!(by_date, by_secs);
+        let e = render(&spec(r#""March""#)).unwrap_err();
+        assert!(e.contains("not a number or a YYYY-MM-DD date"), "{e}");
+    }
+
+    #[test]
+    fn parse_colour_names_and_hex_657() {
+        let rgb = |s: &str| parse_colour(s).map(|c| (c.r, c.g, c.b));
+        for name in [
+            "black",
+            "white",
+            "grey",
+            "darkgrey",
+            "lightgrey",
+            "red",
+            "green",
+            "blue",
+            "orange",
+            "purple",
+            "steelblue",
+            "darkblue",
+            "darkred",
+            "darkgreen",
+            "firebrick",
+            "navy",
+            "Gray",
+        ] {
+            assert!(rgb(name).is_ok(), "{name}");
+        }
+        assert_eq!(rgb("grey0"), Ok((0, 0, 0)));
+        assert_eq!(rgb("gray100"), Ok((255, 255, 255)));
+        assert_eq!(rgb("grey50"), Ok((127, 127, 127))); // R: #7F7F7F
+        assert_eq!(rgb("#123"), Ok((0x11, 0x22, 0x33)));
+        assert!(rgb("grey101").is_err());
+        assert!(rgb("chartreuse-ish").is_err());
+        for c in [
+            crate::geom::LayerConstant::Colour((0, 0, 0)),
+            crate::geom::LayerConstant::Fill((0, 0, 0)),
+            crate::geom::LayerConstant::Alpha(1.0),
+            crate::geom::LayerConstant::Size(1.0),
+            crate::geom::LayerConstant::Linewidth(1.0),
+            crate::geom::LayerConstant::Linetype(crate::render::backend::Linetype::Solid),
+        ] {
+            assert!(!c.name().is_empty());
+        }
+    }
+
+    #[test]
+    fn legend_titles_in_labels_657() {
+        let svg = render(&format!(
+            r#"{{ {DATA}, "aes": {{"x": "x", "y": "y", "color": "g"}},
+               "layers": [{{"geom": "point"}}],
+               "labels": {{"colour": "State"}} }}"#
+        ))
+        .unwrap();
+        assert!(svg.contains(">State<"), "{svg}");
+        // `guides` wins over `labels`.
+        let svg = render(&format!(
+            r#"{{ {DATA}, "aes": {{"x": "x", "y": "y", "color": "g"}},
+               "layers": [{{"geom": "point"}}],
+               "guides": {{"color": {{"title": "From guides"}}}},
+               "labels": {{"color": "From labels"}} }}"#
+        ))
+        .unwrap();
+        assert!(
+            svg.contains(">From guides<") && !svg.contains("From labels"),
+            "{svg}"
+        );
     }
 
     #[test]

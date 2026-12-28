@@ -85,7 +85,7 @@ as-is while `bar` counts rows per `--x`; `boxplot`/`violin` want a discrete
 `--param KEY=VALUE` (repeatable) sets a geom parameter on every layer. VALUE is
 JSON if it parses, a comma list becomes an array, anything else is a string.
 Keys: `bins` (histogram), `method` (`lm`/`loess`) `span` `se` (smooth),
-`yintercept` `xintercept` `slope` `intercept` (reference lines), `levels`
+`yintercept` `xintercept` (a number, or a `YYYY-MM-DD` date on a date axis) `slope` `intercept` (reference lines), `levels`
 (sunburst/icicle), `rows` (waffle/parliament), `box_size` `reversal`
 (renko/point_figure), `shape` (tilemap: square/hexagon/circle/diamond), `speed`
 `direction` (windbarb columns), `rankdir` (dag: tb/lr), `marked` (dag: nodes ringed, e.g. an adjustment set, `--param 'marked=["age"]'`), `nodes` (dag nodes table, JSON columns keyed by `id`: belief bars `{"id":[..],"state":[..],"value":[..],"ref":[..]}`; `shape` box/rect/diamond/double, `fill` "#RRGGBB", `rank` a pinned layer), `censor` (censor_marks column), `projection`
@@ -93,6 +93,11 @@ Keys: `bins` (histogram), `method` (`lm`/`loess`) `span` `se` (smooth),
 `staplewidth` (boxplot), `trim` `scale` (`area`/`count`/`width`) `quantiles`
 `bw` `adjust` (violin), `connection` (stat connect: `hv`/`vh`/`mid`/`linear`),
 `fun` (stat summary_hex: `mean`/`median`/`min`/`max`/`sum`).
+Constant aesthetics of a layer, as ggplot2's `geom_point(size = 1)`: `colour`
+(or `color`) and `fill` (`"#rrggbb"` or a basic R name such as `grey`, `grey70`),
+`alpha` (0–1), `size`, `linewidth`, `linetype` (reference lines) — e.g. a
+`--spec` layer `{"geom": "ribbon", "params": {"alpha": 0.25}}`. They apply to
+that layer only and draw no legend; a geom without the setting is an error.
 
 `--spec` layers can also set `"key_glyph"` (`"timeseries"`, `"boxplot"`, …),
 `"show_legend"` (`false` or `{"fill": false}`) and `"stat"`: `identity`, `unique` (drop duplicate
@@ -108,7 +113,9 @@ rows), `connect` (steps), `summary_hex` (summary of a `z` column per hexagon),
 - `--log-x`, `--log-y`, `--flip`; `--coord cartesian|flip|polar|radial|fixed|radar|quickmap|map|sf`
   (`quickmap` / `map` for plain lon/lat columns; reversed axes / partial
   circles via a `--spec` coord object).
-- Labels: `--title --subtitle --xlab --ylab --caption`. Axis and legend titles
+- Labels: `--title --subtitle --xlab --ylab --caption`; a `--spec`'s `labels`
+  also names legends by aesthetic (`"colour": "state"`, `fill`, `size`, …), as
+  `labs(colour = …)`. Axis and legend titles
   default to the mapped column (or the stat's `count` / `density`) — pass
   `--xlab`/`--ylab` for readable names, `--xlab ""` to drop one.
 - Category order: sorted like ggplot2 by default; `--level-order data` keeps the
