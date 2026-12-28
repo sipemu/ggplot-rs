@@ -3030,6 +3030,48 @@ mod tests {
     }
 
     #[test]
+    fn parse_colour_names_and_hex_657() {
+        let rgb = |s: &str| parse_colour(s).map(|c| (c.r, c.g, c.b));
+        for name in [
+            "black",
+            "white",
+            "grey",
+            "darkgrey",
+            "lightgrey",
+            "red",
+            "green",
+            "blue",
+            "orange",
+            "purple",
+            "steelblue",
+            "darkblue",
+            "darkred",
+            "darkgreen",
+            "firebrick",
+            "navy",
+            "Gray",
+        ] {
+            assert!(rgb(name).is_ok(), "{name}");
+        }
+        assert_eq!(rgb("grey0"), Ok((0, 0, 0)));
+        assert_eq!(rgb("gray100"), Ok((255, 255, 255)));
+        assert_eq!(rgb("grey50"), Ok((127, 127, 127))); // R: #7F7F7F
+        assert_eq!(rgb("#123"), Ok((0x11, 0x22, 0x33)));
+        assert!(rgb("grey101").is_err());
+        assert!(rgb("chartreuse-ish").is_err());
+        for c in [
+            crate::geom::LayerConstant::Colour((0, 0, 0)),
+            crate::geom::LayerConstant::Fill((0, 0, 0)),
+            crate::geom::LayerConstant::Alpha(1.0),
+            crate::geom::LayerConstant::Size(1.0),
+            crate::geom::LayerConstant::Linewidth(1.0),
+            crate::geom::LayerConstant::Linetype(crate::render::backend::Linetype::Solid),
+        ] {
+            assert!(!c.name().is_empty());
+        }
+    }
+
+    #[test]
     fn legend_titles_in_labels_657() {
         let svg = render(&format!(
             r#"{{ {DATA}, "aes": {{"x": "x", "y": "y", "color": "g"}},
