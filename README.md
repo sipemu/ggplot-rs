@@ -953,6 +953,37 @@ GGPlot::new(data)
     ]);
 ```
 
+### Theming inline SVG with CSS
+
+An SVG embedded inline in a page can follow the page's light/dark mode and font
+through its stylesheet. Turn on semantic classes — `.svg_semantic_classes(true)`,
+`"svg_classes": true` in a spec, or the CLI's `--svg-classes` — and every
+element carries a stable class: `gg-plot-background`, `gg-panel-background`,
+`gg-grid gg-grid-major|minor gg-grid-x|y`, `gg-axis gg-axis-text|tick|line`,
+`gg-axis-title`, `gg-title`, `gg-subtitle`, `gg-caption`, `gg-legend-title`,
+`gg-legend-text`, `gg-legend-key`, `gg-strip-background`, `gg-strip-text`; marks
+always carry `gg-mark gg-<kind>`. CSS rules beat SVG presentation attributes, so
+the page restyles one rendered file:
+
+```sh
+ggplot-rs --csv d.csv --x x --y y --title "Sales" --svg-classes -o chart.svg
+```
+
+```css
+svg.chart { --ink: #18201f; --muted: #66716f; --grid: #e6ebe9; --bg: transparent; }
+@media (prefers-color-scheme: dark) {
+  svg.chart { --ink: #e8ecea; --muted: #9aa5a2; --grid: #2c3533; }
+}
+svg.chart .gg-plot-background, svg.chart .gg-panel-background { fill: var(--bg); }
+svg.chart .gg-grid { stroke: var(--grid); }
+svg.chart .gg-axis-text, svg.chart .gg-legend-text, svg.chart .gg-strip-text { fill: var(--muted); }
+svg.chart .gg-title, svg.chart .gg-axis-title, svg.chart .gg-legend-title { fill: var(--ink); }
+svg.chart text { font-family: inherit; }
+```
+
+(`gg-legend-key` covers the key glyphs as well as their background, so leave
+its fill alone unless you mean to recolour the keys.)
+
 ## Feature Flags
 
 | Feature      | Default | Provides                                                    |

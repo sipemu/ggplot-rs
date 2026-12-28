@@ -178,6 +178,12 @@ struct Args {
     /// Write SVG to stdout instead of a file.
     #[arg(long)]
     stdout: bool,
+    /// SVG: put semantic CSS classes on the plot's furniture (`gg-grid`,
+    /// `gg-axis-text`, `gg-axis-title`, `gg-title`, `gg-legend-text`,
+    /// `gg-legend-key`, `gg-strip-text`, …) so a page's stylesheet can theme
+    /// an inline chart. Marks always carry `gg-mark gg-<kind>`.
+    #[arg(long)]
+    svg_classes: bool,
     /// Width: a physical length (`7in`, the default, or the spec's; `16cm`,
     /// `160mm`, `450pt`) — the chart is laid out in points, the theme's text
     /// at its printed size (#527) — or pixels (`800`), taken at 96 dpi (or
@@ -440,6 +446,9 @@ fn apply_flags(spec: &mut PlotSpec, args: &Args) -> Result<(), String> {
 
     if let Some(o) = &args.level_order {
         spec.level_order = Some(o.clone());
+    }
+    if args.svg_classes {
+        spec.svg_classes = Some(true);
     }
 
     // Shaded regions, after the spec's own.
