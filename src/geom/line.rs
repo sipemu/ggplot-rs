@@ -128,6 +128,8 @@ impl GeomLine {
 }
 
 impl Geom for GeomLine {
+    super::layer_constants!(Colour => color, Linewidth => width, Alpha => alpha);
+
     fn draw(
         &self,
         data: &DataFrame,

@@ -41,6 +41,8 @@ impl Default for GeomDensity {
 }
 
 impl Geom for GeomDensity {
+    super::layer_constants!(Fill => fill, Colour => color, Alpha => alpha, Linewidth => line_width);
+
     fn key_fill(&self) -> Option<((u8, u8, u8), f64)> {
         (self.fill != NO_FILL).then_some((self.fill, self.alpha))
     }

@@ -68,6 +68,13 @@ pub(crate) fn draw_bands(
     let plot_area = backend.plot_area();
     let y_scale = scales.get(&Aesthetic::Y);
     let xm = super::support::XMapper::new(data, scales);
+    // A missing x, ymin or ymax splits the band there (ggplot2), rather
+    // than pulling it to the panel's bottom edge.
+    let key = |i: usize| xm.map(&x_col[i], i);
+    if let Some(split) = super::support::split_at_missing(data, &["x", "ymin", "ymax"], Some(&key))
+    {
+        return draw_bands(&split, coord, scales, backend, fill, alpha, shape);
+    }
 
     for rows in super::support::row_groups(data) {
         let mut pts: Vec<(f64, f64, f64)> = rows
@@ -146,6 +153,8 @@ impl Default for GeomRibbon {
 }
 
 impl Geom for GeomRibbon {
+    super::layer_constants!(Fill => fill, Alpha => alpha);
+
     fn key_fill(&self) -> Option<((u8, u8, u8), f64)> {
         Some((self.fill, self.alpha))
     }
@@ -189,6 +198,11 @@ impl Geom for GeomRibbon {
         "ribbon"
     }
 
+    /// A missing ymin/ymax splits the band (ggplot2), not bridges it.
+    fn keeps_na_as_break(&self) -> bool {
+        true
+    }
+
     fn set_series_color(&mut self, color: (u8, u8, u8)) {
         self.fill = color;
     }
@@ -225,6 +239,8 @@ impl GeomStepribbon {
 }
 
 impl Geom for GeomStepribbon {
+    super::layer_constants!(Fill => fill, Alpha => alpha);
+
     fn key_fill(&self) -> Option<((u8, u8, u8), f64)> {
         Some((self.fill, self.alpha))
     }
@@ -263,6 +279,11 @@ impl Geom for GeomStepribbon {
     }
     fn name(&self) -> &str {
         "stepribbon"
+    }
+
+    /// A missing ymin/ymax splits the band (ggplot2), not bridges it.
+    fn keeps_na_as_break(&self) -> bool {
+        true
     }
 
     fn allows_infinite(&self) -> bool {

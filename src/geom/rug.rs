@@ -32,6 +32,8 @@ impl Default for GeomRug {
 }
 
 impl Geom for GeomRug {
+    super::layer_constants!(Colour => color, Alpha => alpha);
+
     fn draw(
         &self,
         data: &DataFrame,

@@ -99,6 +99,8 @@ impl GeomViolin {
 }
 
 impl Geom for GeomViolin {
+    super::layer_constants!(Fill => fill, Colour => color, Alpha => alpha, Linewidth => line_width);
+
     fn key_fill(&self) -> Option<((u8, u8, u8), f64)> {
         Some((self.fill, self.alpha))
     }

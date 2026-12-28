@@ -727,6 +727,21 @@ impl PlotBuilder {
                         Some((aes.clone(), levels))
                     })
                     .collect(),
+                discrete_positions: crate::guide::legend::LEGEND_AESTHETICS
+                    .iter()
+                    .filter(|aes| bl.shows_legend_for(aes).is_none())
+                    .filter_map(|aes| {
+                        let scale = scale_set
+                            .get(aes)
+                            .filter(|scale| scale.legend_keys_match_data())?;
+                        let values = bl.data.column(aes.col_name())?;
+                        let mut positions: Vec<f64> =
+                            values.iter().map(|value| scale.map(value)).collect();
+                        positions.sort_by(f64::total_cmp);
+                        positions.dedup();
+                        Some((aes.clone(), positions))
+                    })
+                    .collect(),
                 aesthetics: crate::guide::legend::LEGEND_AESTHETICS
                     .iter()
                     .filter(|a| bl.data.has_column(a.col_name()))
@@ -852,6 +867,26 @@ impl PlotBuilder {
         let removed = keep.iter().filter(|&&k| !k).count();
         if removed > 0 && !keep_as_break {
             Self::retain_rows(data, &keep);
+        } else if removed > 0 {
+            // A kept break must map to a non-finite pixel position: a numeric
+            // scale maps `Value::Na` to 0 (the panel edge), so a SQL NULL
+            // would pull the line there instead of breaking it (#656).
+            // Discrete columns keep their `Na` (it may be a level).
+            for col in POSITION_COLS {
+                if exclude.contains(col) {
+                    continue;
+                }
+                if let Some(values) = data.column_mut(col) {
+                    let numeric = !values.iter().any(|v| {
+                        matches!(v, crate::data::Value::Str(_) | crate::data::Value::Bool(_))
+                    });
+                    if numeric {
+                        for v in values.iter_mut().filter(|v| v.is_na()) {
+                            *v = crate::data::Value::Float(f64::NAN);
+                        }
+                    }
+                }
+            }
         }
         removed
     }
@@ -1233,6 +1268,7 @@ impl PlotBuilder {
             tooltip_template,
             key_glyph,
             show_legend_aes,
+            constants,
         } = layer;
         let key_glyph = key_glyph.or_else(|| geom.key_glyph());
 
@@ -1271,6 +1307,18 @@ impl PlotBuilder {
             let has_fill = merged_mapping.get_mapping(&Aesthetic::Fill).is_some();
             if !has_color && !has_fill {
                 geom.set_series_color(color);
+            }
+        }
+
+        // Constant aesthetics (`geom_point(size = 1)`) win over the theme
+        // defaults and the primary colour applied above.
+        for constant in &constants {
+            if !geom.set_constant(constant) {
+                warnings.push(format!(
+                    "geom_{}: ignoring constant {} (the geom has no such setting)",
+                    geom.name(),
+                    constant.name()
+                ));
             }
         }
 

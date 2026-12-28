@@ -30,6 +30,8 @@ impl Default for GeomFreqpoly {
 }
 
 impl Geom for GeomFreqpoly {
+    super::layer_constants!(Colour => color, Linewidth => width, Alpha => alpha);
+
     fn draw(
         &self,
         data: &DataFrame,

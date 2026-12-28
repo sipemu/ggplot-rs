@@ -547,32 +547,34 @@ impl Scale for ScaleDateTime {
             return vec![];
         }
 
-        // Calendar-month breaks snap to the first of the month.
+        // Calendar-month breaks snap to the first of the month, on months that
+        // are multiples of `n` counted from January (so "1 year" / "12 months"
+        // lands on 1 January and "3 months" on quarters), as R's
+        // scales::breaks_width does.
         if let Some(DateBreak::Months(n)) = self.date_breaks {
-            let n = n.max(1);
+            let n = n.max(1) as i64;
             let start = civil_from_secs(self.local_seconds(emin).ceil() as i64);
-            let (mut y, mut m) = (start.year, start.month);
-            // First-of-month boundary at or after emin.
-            if self.calendar_instant(secs_from_civil(y, m, 1)) < emin {
-                m += 1;
-                if m > 12 {
-                    m = 1;
-                    y += 1;
-                }
+            // Months since year 0, aligned down to a multiple of n.
+            let mut tm = (start.year * 12 + (start.month as i64 - 1)).div_euclid(n) * n;
+            let first = |tm: i64| {
+                self.calendar_instant(secs_from_civil(
+                    tm.div_euclid(12),
+                    tm.rem_euclid(12) as u32 + 1,
+                    1,
+                ))
+            };
+            while first(tm) < emin {
+                tm += n;
             }
             let mut breaks = Vec::new();
             let mut guard = 0;
             loop {
-                let secs = self.calendar_instant(secs_from_civil(y, m, 1));
+                let secs = first(tm);
                 if secs > emax + 1.0 || guard > 10_000 {
                     break;
                 }
                 breaks.push((self.map(&Value::Float(secs)), self.label(secs, 0.0)));
-                m += n;
-                while m > 12 {
-                    m -= 12;
-                    y += 1;
-                }
+                tm += n;
                 guard += 1;
             }
             return breaks;
@@ -887,5 +889,44 @@ mod tests {
         let labels: Vec<String> = s.breaks().into_iter().map(|(_, l)| l).collect();
         assert!(labels.iter().all(|l| l.ends_with("-01")), "{labels:?}");
         assert!(labels.contains(&"2021-02-01".to_string()));
+    }
+
+    #[test]
+    fn multi_month_breaks_align_to_january() {
+        // #660: "1 year" / "12 months" landed on 1 December, one month early.
+        for spec in ["1 year", "12 months"] {
+            let mut s = ScaleDateTime::new()
+                .with_date_breaks(spec)
+                .with_date_labels("%Y-%m-%d");
+            s.set_limits(
+                secs_from_civil(2020, 3, 15) as f64,
+                secs_from_civil(2024, 6, 1) as f64,
+            );
+            let labels: Vec<String> = s.breaks().into_iter().map(|(_, l)| l).collect();
+            assert!(
+                labels.iter().all(|l| l.ends_with("-01-01")),
+                "{spec}: {labels:?}"
+            );
+            assert!(
+                labels.contains(&"2022-01-01".to_string()),
+                "{spec}: {labels:?}"
+            );
+        }
+        // Quarterly breaks fall on Jan/Apr/Jul/Oct.
+        let mut q = ScaleDateTime::new()
+            .with_date_breaks("3 months")
+            .with_date_labels("%m");
+        q.set_limits(
+            secs_from_civil(2021, 2, 10) as f64,
+            secs_from_civil(2021, 12, 20) as f64,
+        );
+        let labels: Vec<String> = q.breaks().into_iter().map(|(_, l)| l).collect();
+        assert!(
+            labels
+                .iter()
+                .all(|l| ["01", "04", "07", "10"].contains(&l.as_str())),
+            "{labels:?}"
+        );
+        assert!(labels.contains(&"04".to_string()), "{labels:?}");
     }
 }

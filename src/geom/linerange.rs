@@ -30,6 +30,8 @@ impl Default for GeomLinerange {
 }
 
 impl Geom for GeomLinerange {
+    super::layer_constants!(Colour => color, Linewidth => width, Alpha => alpha);
+
     fn draw(
         &self,
         data: &DataFrame,

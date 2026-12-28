@@ -1644,7 +1644,17 @@ fn draw_group_keys(
                     && k.discrete_levels
                         .iter()
                         .find(|(a, _)| a == aes)
-                        .is_none_or(|(_, levels)| levels.contains(label))
+                        .is_none_or(|(_, levels)| {
+                            levels.contains(label)
+                                // A label that differs from its level (#653):
+                                // match the break's position instead.
+                                || k.discrete_positions
+                                    .iter()
+                                    .find(|(a, _)| a == aes)
+                                    .is_some_and(|(_, at)| {
+                                        at.iter().any(|p| (p - pos).abs() < 1e-9)
+                                    })
+                        })
             })
         })
         .collect();

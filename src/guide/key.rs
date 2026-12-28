@@ -82,6 +82,10 @@ pub struct LayerKey {
     /// Observed values for automatic legend entries on discrete scales.
     /// An aesthetic absent from this list draws all of its keys.
     pub discrete_levels: Vec<(Aesthetic, std::collections::HashSet<String>)>,
+    /// The same values as scale positions (`Scale::map`), so a key matches
+    /// its break by level even when the scale labels it differently from
+    /// the data (relabelled breaks, labels with counts; #653).
+    pub discrete_positions: Vec<(Aesthetic, Vec<f64>)>,
     /// The layer's constant fill and alpha ([`Geom::key_fill`](crate::geom::Geom::key_fill), #473).
     pub fill: Option<((u8, u8, u8), f64)>,
     /// The layer has no fill ([`Geom::key_hollow`](crate::geom::Geom::key_hollow)).

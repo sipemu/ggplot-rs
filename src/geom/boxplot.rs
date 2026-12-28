@@ -127,6 +127,8 @@ fn parse_outliers(s: &str) -> (Vec<f64>, bool) {
 }
 
 impl Geom for GeomBoxplot {
+    super::layer_constants!(Fill => fill, Colour => color, Alpha => alpha);
+
     fn draw(
         &self,
         data: &DataFrame,

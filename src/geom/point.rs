@@ -69,6 +69,8 @@ impl Default for GeomPoint {
 }
 
 impl Geom for GeomPoint {
+    super::layer_constants!(Colour => color, Alpha => alpha, Size => size);
+
     fn draw(
         &self,
         data: &DataFrame,
