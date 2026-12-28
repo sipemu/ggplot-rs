@@ -157,6 +157,20 @@ rows), `connect` (steps), `summary_hex` (summary of a `z` column per hexagon),
   `[r, g, b]`. Top-level: `aspect_ratio panel_ontop axis_minor_ticks
   title_position tag_position legend_direction primary palette base`.
 
+- `--svg-classes` — semantic CSS classes on the SVG's furniture (`gg-grid`,
+  `gg-axis-text`, `gg-axis-title`, `gg-title`, `gg-legend-text`, `gg-legend-key`,
+  `gg-strip-text`, …; marks always have `gg-mark gg-<kind>`), so a page embedding
+  the SVG inline can restyle it, e.g. for dark mode:
+  ```css
+  @media (prefers-color-scheme: dark) {
+    svg.chart .gg-grid { stroke: #2c3533; }
+    svg.chart .gg-axis-text, svg.chart .gg-legend-text { fill: #9aa5a2; }
+    svg.chart .gg-title, svg.chart .gg-axis-title { fill: #e8ecea; }
+    svg.chart .gg-plot-background, svg.chart .gg-panel-background { fill: transparent; }
+  }
+  ```
+  A `--spec` sets the same with `"svg_classes": true`.
+
 ## Maps
 
 ```sh

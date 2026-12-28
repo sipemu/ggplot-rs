@@ -2818,6 +2818,41 @@ mod tests {
     }
 
     #[test]
+    fn svg_classes_tag_every_furniture_element_658() {
+        let svg = render(&format!(
+            r#"{{ {DATA}, "aes": {{"x": "x", "y": "y", "color": "g"}},
+               "layers": [{{"geom": "point"}}], "facet": {{"wrap": "g"}},
+               "labels": {{"title": "T", "subtitle": "S", "caption": "C"}},
+               "svg_classes": true }}"#
+        ))
+        .unwrap();
+        // Every text, and every line / rect but the root background, has a class.
+        for tag in ["<text", "<polyline", "<rect"] {
+            for (i, el) in svg.match_indices(tag) {
+                let end = i + svg[i..].find('>').unwrap();
+                let el_src = &svg[i..=end];
+                assert!(
+                    el_src.contains("class=\"gg-"),
+                    "{tag} without class: {el_src}"
+                );
+                let _ = el;
+            }
+        }
+        for class in [
+            "gg-grid-major",
+            "gg-axis-text",
+            "gg-axis-title",
+            "gg-title",
+            "gg-legend-text",
+            "gg-legend-key",
+            "gg-strip-text",
+            "gg-legend-title",
+        ] {
+            assert!(svg.contains(class), "{class} missing");
+        }
+    }
+
+    #[test]
     fn guides_none_and_title() {
         let svg = render(&format!(
             r#"{{ {DATA}, "aes": {{"x": "x", "y": "y", "color": "g", "fill": "g"}},
