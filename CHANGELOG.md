@@ -5,6 +5,40 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.77.0] — 2026-12-28
+
+### Added
+- Constant aesthetics per layer, as ggplot2's `geom_point(size = 1)` /
+  `geom_ribbon(alpha = 0.25)`: `GGPlot::layer_constant(LayerConstant::…)`
+  (`Colour`, `Fill`, `Alpha`, `Size`, `Linewidth`, `Linetype`) and
+  `Geom::set_constant`; they win over the theme's geom defaults and
+  `primary_color`, a mapped aesthetic still wins over them. In a spec,
+  `layers[].params` takes `colour`/`color`, `fill` (hex or a basic R colour
+  name), `alpha`, `size`, `linewidth`, `linetype`; a geom without the
+  setting is an error (#657, #659).
+- Spec `labels` names legends by aesthetic (`colour`, `fill`, `size`,
+  `alpha`, `shape`, `linetype`, `linewidth`), as `labs(colour = …)`; a title
+  in `guides` wins (#657).
+- Spec `params.xintercept` / `yintercept` accept a `"YYYY-MM-DD"` date on a
+  date axis besides epoch seconds (#659).
+- CLI `--svg-classes`: semantic CSS classes on the SVG's furniture (grid,
+  axis text and titles, titles, legends, strips) so a page can theme an
+  inline chart; README section with a dark-mode example (#658).
+
+### Fixed
+- `date_breaks = "1 year"` / `"12 months"` put ticks on 1 December, one
+  month early; month breaks now fall on multiples of n counted from January
+  (yearly on 1 January, `"3 months"` on quarters), as R's
+  `scales::breaks_width` (#660).
+- A missing (NULL / NA) y in `geom_line`, `geom_path` and `geom_step` drew
+  the row at the panel's bottom edge; it now breaks the line, as ggplot2.
+  `geom_ribbon` / `geom_stepribbon` split at a missing x/ymin/ymax instead
+  of bridging the gap (#656).
+- Discrete legend keys vanished when a scale's labels differ from its data
+  levels (relabelled breaks, labels with counts); keys now match their
+  layer's data by level, not label (#653).
+- `xlab` / `ylab` were ignored with free facet scales (#659).
+
 ## [0.76.0] — 2026-12-15
 
 ### Added
