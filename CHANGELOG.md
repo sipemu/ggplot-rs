@@ -5,6 +5,17 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+- `geom_label_aligned` (#654, animint2's `geom_label_aligned`): boxed labels
+  stacked along one axis without overlapping, e.g. labels at the ends of
+  lines. Each label keeps its x (`LabelAlignment::Vertical`, default) or its y
+  (`Horizontal`) and moves as little as possible: the least-squares layout is
+  solved exactly (isotonic regression), so it is deterministic and instant.
+  Labels far apart on the fixed axis don't push each other; `min_distance`
+  sets the gap, `justify(hjust, vjust)` the box side at the point. Spec / CLI /
+  JS: geom `label_aligned` with params `alignment`, `min_distance`, `hjust`,
+  `vjust`.
+
 ## [0.77.0] — 2026-12-28
 
 ### Added

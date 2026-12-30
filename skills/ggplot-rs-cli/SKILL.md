@@ -58,7 +58,8 @@ cargo install ggplot-rs --features cli  # or build from source (bundles DuckDB; 
 `--geom` accepts every spec geom:
 
 - basic: `point jitter line path step area ribbon stepribbon col bar segment curve
-  spoke rect tile raster polygon text label text_repel label_repel rug blank`
+  spoke rect tile raster polygon text label text_repel label_repel label_aligned
+  rug blank` (`label_aligned`: labels stacked without overlap, e.g. at line ends)
 - reference lines: `hline vline abline` (need `--param yintercept=` /
   `xintercept=` / `slope=`)
 - distributions: `histogram freqpoly density density_ridges boxplot violin dotplot
@@ -92,7 +93,10 @@ Keys: `bins` (histogram), `method` (`lm`/`loess`) `span` `se` (smooth),
 (spatial), `target` `ranges` (bullet), `notch` `varwidth` `coef` `outliers`
 `staplewidth` (boxplot), `trim` `scale` (`area`/`count`/`width`) `quantiles`
 `bw` `adjust` (violin), `connection` (stat connect: `hv`/`vh`/`mid`/`linear`),
-`fun` (stat summary_hex: `mean`/`median`/`min`/`max`/`sum`).
+`fun` (stat summary_hex: `mean`/`median`/`min`/`max`/`sum`), `alignment`
+(label_aligned: `vertical` keeps x and stacks up/down, `horizontal` keeps y)
+`min_distance` (px gap) `hjust` `vjust` (box side at the point: `hjust=0` puts
+labels right of line ends).
 Constant aesthetics of a layer, as ggplot2's `geom_point(size = 1)`: `colour`
 (or `color`) and `fill` (`"#rrggbb"` or a basic R name such as `grey`, `grey70`),
 `alpha` (0–1), `size`, `linewidth`, `linetype` (reference lines) — e.g. a

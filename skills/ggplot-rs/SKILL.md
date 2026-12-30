@@ -86,6 +86,10 @@ With polars (default feature): `GGPlot::new(df!{ "x" => [1.0, 2.0], "y" => [3.0,
   `geom_boxplot_with(GeomBoxplot::default().notched().varwidth().with_coef(1.0))`,
   `geom_violin_with(GeomViolin::default().with_scale(ViolinScale::Count)
   .untrimmed().with_quantiles([0.25, 0.5, 0.75]))`.
+  Labels that must not overlap: `geom_text_repel` / `geom_label_repel`
+  (free layout), or `geom_label_aligned_with(GeomLabelAligned::default()
+  .justify(0.0, 0.5))` to stack line-end labels in a column (each keeps its x;
+  `.alignment(LabelAlignment::Horizontal)` keeps y; `.min_distance(px)`).
 - **Function / extra stats:** `geom_function(|x| x.sin())`,
   `geom_function_xlim(f, lo, hi)` (no data needed), `stat_connect(Connection::Mid)`,
   `stat_unique()`, `stat_manual(|df| …)`, `stat_summary_hex(SummaryFun::Mean)`

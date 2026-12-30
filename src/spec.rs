@@ -309,6 +309,16 @@ pub struct LayerParams {
     /// Constant stroke pattern: `solid`, `dashed`, `dotted`, `dashdot`,
     /// `longdash`, `twodash` (reference lines).
     pub linetype: Option<String>,
+    /// label_aligned: `"vertical"` (default; labels keep their x and stack
+    /// up/down) or `"horizontal"` (keep their y, spread left/right).
+    pub alignment: Option<String>,
+    /// label_aligned: minimum gap between neighbouring boxes, px (default 1).
+    pub min_distance: Option<f64>,
+    /// label_aligned: box position relative to its point, 0 = left edge at
+    /// the point, 0.5 = centred (default), 1 = right edge.
+    pub hjust: Option<f64>,
+    /// label_aligned: as `hjust`, vertically (0 = bottom edge at the point).
+    pub vjust: Option<f64>,
 }
 
 impl LayerParams {
@@ -357,6 +367,10 @@ impl LayerParams {
             size,
             linewidth,
             linetype,
+            alignment,
+            min_distance,
+            hjust,
+            vjust,
         } = other;
         macro_rules! set {
             ($($f:ident),*) => { $( if $f.is_some() { self.$f = $f; } )* };
@@ -401,7 +415,11 @@ impl LayerParams {
             alpha,
             size,
             linewidth,
-            linetype
+            linetype,
+            alignment,
+            min_distance,
+            hjust,
+            vjust
         );
     }
 }
@@ -1439,6 +1457,7 @@ pub const GEOMS: &[&str] = &[
     "label",
     "text_repel",
     "label_repel",
+    "label_aligned",
     "rug",
     "blank",
     // reference lines
@@ -1609,6 +1628,27 @@ pub fn add_geom(plot: GGPlot, geom: &str, p: &LayerParams) -> Result<GGPlot, Str
         "label" => plot.geom_label(),
         "text_repel" => plot.geom_text_repel(),
         "label_repel" => plot.geom_label_repel(),
+        "label_aligned" => {
+            use crate::geom::label_aligned::{GeomLabelAligned, LabelAlignment};
+            let mut g = GeomLabelAligned::default();
+            if let Some(a) = &p.alignment {
+                g.alignment = LabelAlignment::parse(a).ok_or_else(|| {
+                    format!(
+                        "label_aligned: unknown alignment {a:?} (expected \"vertical\" or \"horizontal\")"
+                    )
+                })?;
+            }
+            if let Some(d) = p.min_distance {
+                g.min_distance = d;
+            }
+            if let Some(h) = p.hjust {
+                g.hjust = h;
+            }
+            if let Some(v) = p.vjust {
+                g.vjust = v;
+            }
+            plot.geom_label_aligned_with(g)
+        }
         "rug" => plot.geom_rug(),
         "blank" => plot.geom_blank(),
         "hline" => plot.geom_hline(need(p.yintercept, "yintercept")?),

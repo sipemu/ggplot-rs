@@ -717,6 +717,41 @@ impl GGPlot {
         self.add_geom_with(geom)
     }
 
+    /// Boxed labels stacked along one axis without overlapping (animint2's
+    /// `geom_label_aligned`): each label keeps its x and moves up or down as
+    /// little as possible (an exact least-squares fit, not a simulation).
+    /// Requires `x`, `y`, `label`; see
+    /// [`GeomLabelAligned`](crate::geom::label_aligned::GeomLabelAligned)
+    /// for the horizontal alignment, the minimum gap and justification.
+    ///
+    /// ```
+    /// use ggplot_rs::prelude::*;
+    /// use ggplot_rs::geom::label_aligned::GeomLabelAligned;
+    ///
+    /// let data = vec![
+    ///     ("x".to_string(), vec![Value::Float(10.0), Value::Float(10.0), Value::Float(10.0)]),
+    ///     ("y".to_string(), vec![Value::Float(5.0), Value::Float(5.1), Value::Float(4.9)]),
+    ///     ("who".to_string(), vec![Value::Str("a".into()), Value::Str("b".into()), Value::Str("c".into())]),
+    /// ];
+    /// let svg = GGPlot::new(data)
+    ///     .aes(Aes::new().x("x").y("y").label("who"))
+    ///     .geom_label_aligned_with(GeomLabelAligned::default().justify(0.0, 0.5))
+    ///     .render_svg_native()
+    ///     .unwrap();
+    /// assert!(svg.contains(">b<"));
+    /// ```
+    pub fn geom_label_aligned(self) -> Self {
+        self.add_geom(crate::geom::label_aligned::GeomLabelAligned::default())
+    }
+
+    /// [`geom_label_aligned`](Self::geom_label_aligned) with a configured geom.
+    pub fn geom_label_aligned_with(
+        self,
+        geom: crate::geom::label_aligned::GeomLabelAligned,
+    ) -> Self {
+        self.add_geom_with(geom)
+    }
+
     pub fn geom_label(self) -> Self {
         self.add_geom(GeomLabel::default())
     }
