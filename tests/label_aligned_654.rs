@@ -213,3 +213,55 @@ fn spec_label_aligned_with_params() {
     let err = ggplot_rs::spec::build_plot(&bad).err().unwrap();
     assert!(err.contains("unknown alignment"), "{err}");
 }
+
+#[test]
+fn builders_and_non_finite_settings_fall_back_to_defaults() {
+    let data = vec![
+        ("x".to_string(), vec![Value::Float(1.0), Value::Float(1.0)]),
+        ("y".to_string(), vec![Value::Float(1.0), Value::Float(1.0)]),
+        (
+            "l".to_string(),
+            vec![Value::Str("one".into()), Value::Str("two".into())],
+        ),
+        (
+            "g".to_string(),
+            vec![Value::Str("a".into()), Value::Str("b".into())],
+        ),
+    ];
+    let geom = GeomLabelAligned {
+        size: f64::NAN,
+        alpha: f64::INFINITY,
+        hjust: f64::NAN,
+        vjust: f64::NAN,
+        ..GeomLabelAligned::default()
+    }
+    .radius(f64::NAN)
+    .padding(f64::NAN)
+    .min_distance(f64::NAN)
+    .fontface(ggplot_rs::render::backend::FontFace::Bold);
+    let svg = GGPlot::new(data.clone())
+        .aes(Aes::new().x("x").y("y").label("l").color("g").fill("g"))
+        .geom_label_aligned_with(geom)
+        .theme_dark()
+        .render_svg_native()
+        .unwrap();
+    let pos = text_pos(&svg, "");
+    let one = pos.iter().find(|p| p.0 == "one").unwrap();
+    let two = pos.iter().find(|p| p.0 == "two").unwrap();
+    // size falls back to 10, padding/gap to 0: the boxes are 10 px apart
+    assert!((one.2 - two.2).abs() >= 10.0 - 0.02, "{pos:?}");
+    assert!(svg.contains("font-weight=\"bold\""));
+    assert_eq!(
+        LabelAlignment::parse(" H "),
+        Some(LabelAlignment::Horizontal)
+    );
+    assert_eq!(LabelAlignment::parse("v"), Some(LabelAlignment::Vertical));
+    // a constant colour / fill / size through the layer-constant path
+    let svg = GGPlot::new(data)
+        .aes(Aes::new().x("x").y("y").label("l"))
+        .geom_label_aligned()
+        .layer_constant(ggplot_rs::geom::LayerConstant::Fill((10, 20, 30)))
+        .render_svg_native()
+        .unwrap();
+    assert!(svg.to_lowercase().contains("#0a141e"), "{svg}");
+}
