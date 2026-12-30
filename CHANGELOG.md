@@ -5,6 +5,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.78.0] — 2026-12-30
+
 ### Added
 - `geom_label_aligned` (#654, animint2's `geom_label_aligned`): boxed labels
   stacked along one axis without overlapping, e.g. labels at the ends of
