@@ -36,6 +36,7 @@ pub mod funnel;
 pub mod hex;
 pub mod histogram;
 pub mod jitter;
+pub mod label_aligned;
 pub(crate) mod layer_attrs;
 pub mod line;
 pub mod linerange;
@@ -290,7 +291,7 @@ pub trait Geom: Send + Sync {
             "vline" => K::Vline,
             "abline" => K::Abline,
             "text" | "text_repel" => K::Text,
-            "label" | "label_repel" => K::Label,
+            "label" | "label_repel" | "label_aligned" => K::Label,
             "dotplot" => K::Dotplot,
             "bar" | "col" | "histogram" | "area" | "ribbon" | "density" | "violin" | "polygon"
             | "rect" | "tile" | "stepribbon" | "density_ridges" => K::Polygon,

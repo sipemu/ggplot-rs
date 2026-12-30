@@ -64,7 +64,7 @@ if (!svg.startsWith("<svg")) throw new Error("render failed");
 | `data` | `{ col: (number \| string \| boolean \| null)[] }` — numbers continuous, strings/booleans categorical |
 | `aes` / `layers[].aes` | aesthetic → column: `x y color fill size shape alpha group linetype linewidth label weight xmin xmax ymin ymax xend yend angle radius tooltip from to subgroup highlight open high low close lower middle upper fontface class` |
 | `layers[].geom` | see Geoms |
-| `layers[].params` | `bins` · `method` (`"lm"`/`"loess"`) `span` `se` · `yintercept` `xintercept` (number, or `"YYYY-MM-DD"` on a date axis) `slope` `intercept` · `levels` · `rows` · `box_size` `reversal` · `shape` · `speed` `direction` · `rankdir` (dag `"tb"`/`"lr"`) `marked` (dag ringed nodes) `nodes` (dag nodes table by `id`: belief bars `state` `value` `ref`; `shape` box/rect/diamond/double, `fill` hex, `rank` pinned layer) · `censor` · `projection` · `target` `ranges` · boxplot `notch` `varwidth` `coef` `outliers` `staplewidth` · violin `trim` `scale` (`"area"`/`"count"`/`"width"`) `quantiles` `bw` `adjust` · stat connect `connection` · stat summary_hex `fun` · constants for the layer (ggplot2's `geom_point(size = 1)`, no legend): `colour`/`color` `fill` (hex or basic R name) `alpha` `size` `linewidth` `linetype` |
+| `layers[].params` | `bins` · `method` (`"lm"`/`"loess"`) `span` `se` · `yintercept` `xintercept` (number, or `"YYYY-MM-DD"` on a date axis) `slope` `intercept` · `levels` · `rows` · `box_size` `reversal` · `shape` · `speed` `direction` · `rankdir` (dag `"tb"`/`"lr"`) `marked` (dag ringed nodes) `nodes` (dag nodes table by `id`: belief bars `state` `value` `ref`; `shape` box/rect/diamond/double, `fill` hex, `rank` pinned layer) · `censor` · `projection` · `target` `ranges` · boxplot `notch` `varwidth` `coef` `outliers` `staplewidth` · violin `trim` `scale` (`"area"`/`"count"`/`"width"`) `quantiles` `bw` `adjust` · stat connect `connection` · stat summary_hex `fun` · label_aligned `alignment` (`"vertical"`/`"horizontal"`) `min_distance` (px) `hjust` `vjust` (`hjust: 0` = labels right of line ends) · constants for the layer (ggplot2's `geom_point(size = 1)`, no legend): `colour`/`color` `fill` (hex or basic R name) `alpha` `size` `linewidth` `linetype` |
 | `layers[].position` | `identity stack fill dodge dodge2 jitter nudge`, or `{ type: "dodge", width: 0.8, preserve: "single" }`. boxplot dodges (`dodge2`) and violin (`dodge`) by default, so grouped boxes sit side by side |
 | `layers[].stat` | `"identity"` (plot precomputed values, e.g. bar heights), `"unique"` (drop duplicate rows), `"connect"` (steps; `params.connection` `hv`/`vh`/`mid`/`linear`), `"summary_hex"` (`params.fun` of a `z` column per hexagon), `"sf_coordinates"` (a point per WKT `geometry` — text on a map) |
 | `layers[].data` | layer-specific data |
@@ -86,7 +86,8 @@ if (!svg.startsWith("<svg")) throw new Error("render failed");
 ## Geoms
 
 - basic: `point jitter line path step area ribbon stepribbon col bar segment curve
-  spoke rect tile raster polygon text label text_repel label_repel rug blank`
+  spoke rect tile raster polygon text label text_repel label_repel label_aligned
+  rug blank` (`label_aligned`: labels stacked without overlap, e.g. at line ends)
 - reference lines: `hline vline abline` (params `yintercept` / `xintercept` / `slope`)
 - distributions: `histogram freqpoly density density_ridges boxplot violin dotplot
   smooth count bin2d hex density2d contour contour_filled qq qq_line qq_band

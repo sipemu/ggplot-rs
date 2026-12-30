@@ -36,7 +36,8 @@ export type AesMap = Partial<Record<Aesthetic, string>>;
 export type GeomName =
   | "point" | "jitter" | "line" | "path" | "step" | "area" | "ribbon" | "stepribbon"
   | "col" | "bar" | "segment" | "curve" | "spoke" | "rect" | "tile" | "raster" | "polygon"
-  | "text" | "label" | "text_repel" | "label_repel" | "rug" | "blank" | "hline" | "vline"
+  | "text" | "label" | "text_repel" | "label_repel" | "label_aligned" | "rug" | "blank"
+  | "hline" | "vline"
   | "abline" | "histogram" | "freqpoly" | "density" | "density_ridges" | "boxplot"
   | "violin" | "dotplot" | "smooth" | "count" | "bin2d" | "hex" | "density2d" | "contour"
   | "contour_filled" | "qq" | "qq_line" | "qq_band" | "censor_marks" | "errorbar"
@@ -141,6 +142,16 @@ export interface LayerParams {
   linewidth?: number;
   /** Constant stroke pattern (reference lines). */
   linetype?: "solid" | "dashed" | "dotted" | "dashdot" | "longdash" | "twodash";
+  /** label_aligned: `"vertical"` (default; labels keep their x and stack
+   * up/down) or `"horizontal"` (keep their y, spread left/right). */
+  alignment?: "vertical" | "horizontal";
+  /** label_aligned: minimum gap between neighbouring boxes, px (default 1). */
+  min_distance?: number;
+  /** label_aligned: box position relative to its point (0 = left edge at the
+   * point, 0.5 = centred, 1 = right edge). */
+  hjust?: number;
+  /** label_aligned: as `hjust`, vertically (0 = bottom edge at the point). */
+  vjust?: number;
 }
 
 export type PositionName = "identity" | "stack" | "fill" | "dodge" | "dodge2" | "jitter" | "nudge";
