@@ -5,6 +5,15 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.78.1] — 2026-12-31
+
+### Fixed
+- Category labels on the x axis are rotated when they would collide on the
+  panel as it is drawn. The decision only compared them with the whole canvas,
+  so with long row labels, a side legend or facets they stayed flat, and
+  `axis_text_x_check_overlap` then left some categories unnamed
+  (DataZooDE/anofox-visualization#1630). Labels that fit stay flat.
+
 ## [0.78.0] — 2026-12-30
 
 ### Added

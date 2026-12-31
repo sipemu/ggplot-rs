@@ -4903,6 +4903,73 @@ impl GGPlot {
             }
         }
 
+        let free_x = match &built.facet {
+            Facet::Wrap { scales, .. } | Facet::Grid { scales, .. } => {
+                matches!(scales, FacetScales::FreeX | FacetScales::Free)
+            }
+            Facet::None => false,
+        };
+        // The estimate above measures against the whole canvas; the left
+        // labels and a side legend take their share of it. When labels that
+        // passed it still collide on the panel as it will be drawn, rotate
+        // them as well: every category keeps its name, instead of
+        // `check_overlap` dropping some of them (or, without it, a smear).
+        // Shared positions only: a free x facet has its own breaks per panel.
+        if built.theme.axis_text_x.visible
+            && built.theme.axis_text_x.angle.abs() < 1.0
+            && built.theme.axis_text_x_dodge <= 1
+            && h_is_discrete
+            && !built.coord.is_polar()
+            && !free_x
+        {
+            let y_width = y_axis_label_width(built, &v_aes, w);
+            let extras = crate::render::layout::LayoutExtras {
+                extra_legend_sides: crate::guide::legend::extra_legend_sides(
+                    &built.scales,
+                    &built.suppressed_aes,
+                    &built.guide_legend,
+                    &built.theme.legend_position,
+                ),
+                ..Default::default()
+            };
+            let area = PlotLayout::compute_with_extras(
+                w as f64,
+                h as f64,
+                &built.theme,
+                has_title,
+                has_subtitle,
+                has_caption,
+                has_legend,
+                x_axis_top,
+                y_width,
+                None,
+                extras,
+            )
+            .plot_area;
+            let ncol = built.panels.iter().map(|p| p.col + 1).max().unwrap_or(1);
+            let panel_w = area.width / ncol as f64;
+            let font = built.theme.axis_text_x.size;
+            // The gap `check_overlap` keeps between two labels.
+            let gap = crate::render::text::text_width(" ", font);
+            let mut at: Vec<(f64, f64)> = drawn_x_labels
+                .iter()
+                .map(|(pos, l)| (pos * panel_w, crate::render::text::text_width(l, font)))
+                .collect();
+            at.sort_by(|a, b| a.0.total_cmp(&b.0));
+            let collide = at
+                .windows(2)
+                .any(|p| p[1].0 - p[0].0 < (p[0].1 + p[1].1) / 2.0 + gap);
+            if collide {
+                let pitch = at
+                    .windows(2)
+                    .map(|p| p[1].0 - p[0].0)
+                    .fold(f64::INFINITY, f64::min);
+                // Slanted labels are parallel lines `pitch · sin 45°` apart.
+                let slanted = pitch * std::f64::consts::FRAC_1_SQRT_2 >= font;
+                built.theme.axis_text_x.angle = if slanted { -45.0 } else { 270.0 };
+            }
+        }
+
         // Whenever the bottom-axis labels end up rotated — by the
         // auto-rotate decision just above, or by an explicit
         // `axis_text_x_angle` call — reserve the real bottom space their
@@ -4938,13 +5005,7 @@ impl GGPlot {
         // Reserve the left-axis width from the actual label lengths so long
         // category names (a flipped bar chart's rows) aren't clipped. Never
         // shrinks below the default; grows up to 35% of the width.
-        let y_label_width = if built.theme.axis_text_y.visible {
-            built.scales.get(&v_aes).map(|vs| {
-                crate::guide::axis::y_label_reserve(&built.theme, &vs.breaks()).min(0.35 * w as f64)
-            })
-        } else {
-            None
-        };
+        let y_label_width = y_axis_label_width(built, &v_aes, w);
 
         // B3-1 (D6): reserve just enough left/right panel margin to keep
         // the outer x-axis labels on-canvas under `AxisLabelFit::Reserve`,
@@ -5867,6 +5928,21 @@ impl std::fmt::Display for GGError {
 }
 
 impl std::error::Error for GGError {}
+
+/// The width reserved for the left axis' labels: their real length, at most
+/// 35 % of the canvas. `None` when they are hidden.
+fn y_axis_label_width(
+    built: &crate::build::BuiltPlot,
+    v_aes: &crate::aes::Aesthetic,
+    w: u32,
+) -> Option<f64> {
+    if !built.theme.axis_text_y.visible {
+        return None;
+    }
+    built.scales.get(v_aes).map(|vs| {
+        crate::guide::axis::y_label_reserve(&built.theme, &vs.breaks()).min(0.35 * w as f64)
+    })
+}
 
 /// A Brewer palette as a continuous gradient (`scale_*_distiller`).
 fn distiller(
