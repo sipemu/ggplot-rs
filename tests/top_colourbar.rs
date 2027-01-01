@@ -1,4 +1,5 @@
 //! #670: a colourbar above the panel stays above it.
+#![cfg(feature = "plotters")]
 use ggplot_rs::prelude::*;
 
 fn attr(element: &str, name: &str) -> Option<f64> {
