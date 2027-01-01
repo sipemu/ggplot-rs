@@ -4582,7 +4582,8 @@ impl GGPlot {
         let has_title = plot.labels.title.is_some();
         let has_subtitle = plot.labels.subtitle.is_some();
         let has_caption = plot.labels.caption.is_some();
-        let has_legend = plot.has_legend_mapping();
+        let mut has_legend = plot.has_legend_mapping();
+        let custom_guides = !plot.guide_legend.custom.is_empty();
         // Direct labels on a narrow render: where their band would take more
         // than DIRECT_LABELS_MAX_SHARE of the width, the usual legend goes
         // below instead (a set `legend_bottom_when_narrow` wins).
@@ -4617,6 +4618,13 @@ impl GGPlot {
                 s.set_name(title);
             }
         }
+
+        // #673: a scale that lists no level (`with_breaks`, or an identity
+        // scale) draws no legend, so it takes no room either. (A legend
+        // hidden with `show_legend(false)` keeps its room: the panel stays.)
+        has_legend &= custom_guides
+            || !crate::guide::legend::legend_scales_for(&built.scales, &Default::default())
+                .is_empty();
 
         // Resolve R-style theme inheritance (root `text` → child text elements).
         built.theme.resolve_inheritance();
