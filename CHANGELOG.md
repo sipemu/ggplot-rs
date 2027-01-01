@@ -5,6 +5,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+- A horizontal colourbar above the panel (`LegendPosition::Top`) no longer
+  covers the panel's top: it starts where its reserved band starts. Its labels
+  are thinned when neighbours would touch; the ticks all stay (#670).
+
 ## [0.78.1] — 2026-12-31
 
 ### Fixed

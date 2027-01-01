@@ -330,29 +330,40 @@ pub(crate) fn top_legend_lift(
     };
     let base = legend_band_height(theme, legend_rows_beyond_first(is_horizontal, legend_plans));
     let colorbar_extra = if is_horizontal {
-        legend_scales
-            .iter()
-            .find_map(|aes| {
-                if !matches!(aes, Aesthetic::Color | Aesthetic::Fill) {
-                    return None;
-                }
-                let scale = scales.get(aes)?;
-                if scale.is_discrete() {
-                    return None;
-                }
-                let title = guide.title.as_deref().unwrap_or_else(|| scale.name());
-                let bar_height = continuous_horizontal_bar_height(
-                    theme,
-                    !title.is_empty(),
-                    &guide.colourbar_for(aes),
-                );
-                Some((bar_height - theme.legend_key_height).max(0.0))
-            })
-            .unwrap_or(0.0)
+        colourbar_extra_height(theme, scales, &legend_scales, guide)
     } else {
         0.0
     };
     base + colorbar_extra
+}
+
+/// How much taller than a row of keys a horizontal legend's band is because
+/// of its colourbar (title, bar, ticks and labels; #211). Zero without one.
+fn colourbar_extra_height(
+    theme: &Theme,
+    scales: &ScaleSet,
+    legend_scales: &[Aesthetic],
+    guide: &GuideLegend,
+) -> f64 {
+    legend_scales
+        .iter()
+        .find_map(|aes| {
+            if !matches!(aes, Aesthetic::Color | Aesthetic::Fill) {
+                return None;
+            }
+            let scale = scales.get(aes)?;
+            if scale.is_discrete() {
+                return None;
+            }
+            let title = guide.title.as_deref().unwrap_or_else(|| scale.name());
+            let bar_height = continuous_horizontal_bar_height(
+                theme,
+                !title.is_empty(),
+                &guide.colourbar_for(aes),
+            );
+            Some((bar_height - theme.legend_key_height).max(0.0))
+        })
+        .unwrap_or(0.0)
 }
 
 /// Estimate the on-canvas footprint `(width, height)` of every legend
@@ -1139,6 +1150,20 @@ pub(crate) fn continuous_horizontal_bar_height(
     title_offset + bar_thickness + tick_len + theme.legend_spacing + label_line
 }
 
+/// Every how many-th label of a horizontal colourbar to draw so that
+/// neighbours keep half a character height apart (#670); the ticks all stay.
+fn label_step(labels: &[(f64, String)], bar_width: f64, size: f64) -> usize {
+    let half = |l: &(f64, String)| crate::render::text::text_width(&l.1, size) / 2.0;
+    let fits = |step: usize| {
+        let kept: Vec<_> = labels.iter().step_by(step).collect();
+        kept.windows(2)
+            .all(|w| (w[1].0 - w[0].0).abs() * bar_width >= half(w[0]) + half(w[1]) + size * 0.5)
+    };
+    (1..labels.len())
+        .find(|&s| fits(s))
+        .unwrap_or(labels.len().max(1))
+}
+
 /// Draw a continuous colorbar legend at a given position. `is_horizontal`
 /// (#211) draws it wide × short — bar slices left to right from the
 /// scale's min to max, ticks/labels below the bar, matching ggplot2's
@@ -1395,7 +1420,12 @@ fn draw_continuous_legend_at(
         Some(theme.legend_text.family.clone())
     };
     let labels = step_labels.unwrap_or(breaks);
-    for (pos, label) in &labels {
+    let step = if is_horizontal {
+        label_step(&labels, bar_width, theme.legend_text.size)
+    } else {
+        1
+    };
+    for (i, (pos, label)) in labels.iter().enumerate() {
         if is_horizontal {
             let tick_x = legend_x + bar_width * pos;
             if bar.ticks {
@@ -1407,6 +1437,9 @@ fn draw_continuous_legend_at(
                     ],
                     &border_style,
                 )?;
+            }
+            if i % step != 0 {
+                continue;
             }
             backend.set_element_class(Some("gg-legend gg-legend-text"));
             crate::render::rich::draw(
@@ -2375,7 +2408,7 @@ fn draw_legend_planned_inner(
     let legend_size_hint =
         estimate_legend_box(scales, &representatives, theme, guide, legend_plans);
     let canvas = backend.total_area();
-    let (legend_x, legend_y, mut is_horizontal) = legend_position(
+    let (legend_x, mut legend_y, mut is_horizontal) = legend_position(
         theme,
         plot_area,
         legend_extra_rows,
@@ -2385,6 +2418,15 @@ fn draw_legend_planned_inner(
     );
     if let Some(dir) = theme.legend_direction {
         is_horizontal = matches!(dir, crate::theme::LegendDirection::Horizontal);
+    }
+    // #670: start at the top of the band the layout reserved, which a
+    // colourbar makes taller than the key rows `legend_position` counts.
+    if is_horizontal && matches!(theme.legend_position, LegendPosition::Top) {
+        let extra = colourbar_extra_height(theme, scales, &legend_scales, guide);
+        if extra > 0.0 {
+            // the title is drawn centred on the origin: keep its upper half in
+            legend_y += inside_title_lift(scales, &representatives, theme, guide) - extra;
+        }
     }
     let n_wrap = wrap_guide_count(scales, &representatives);
     // #170: match `plan_all_legends`'s share — a colourbar guide (a
@@ -2792,6 +2834,20 @@ mod continuous_bar_dims_tests {
         let (w, h) = continuous_bar_dims(&theme, true, &GuideColourbar::default());
         assert_eq!(w, theme.legend_key_height * 8.0);
         assert_eq!(h, theme.legend_key_width);
+    }
+
+    #[test]
+    fn a_horizontal_bar_thins_labels_that_would_touch() {
+        let at = |n: usize| -> Vec<(f64, String)> {
+            (0..n)
+                .map(|i| (i as f64 / (n - 1) as f64, format!("-0.{}", 70 - i)))
+                .collect()
+        };
+        assert_eq!(label_step(&at(3), 144.0, 9.0), 1);
+        assert_eq!(label_step(&at(8), 144.0, 9.0), 2);
+        // nothing fits: one label, never a division by zero
+        assert_eq!(label_step(&at(8), 1.0, 9.0), 8);
+        assert_eq!(label_step(&[], 144.0, 9.0), 1);
     }
 
     #[test]
