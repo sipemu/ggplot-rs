@@ -5,6 +5,19 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.79.0] — 2027-01-01
+
+### Added
+- `ScaleColorDiscrete::with_breaks` and `ScaleManual::with_breaks` (ggplot2's
+  `breaks =` on a discrete colour or fill scale): the legend lists only these
+  levels, in this order. The others are still drawn in their colour, e.g. many
+  grey lines behind a few named ones (#673).
+
+### Fixed
+- A plot whose colour, fill or other scale has nothing to list (an identity
+  scale, or `with_breaks` without a level in the data) no longer keeps room
+  for a legend it doesn't draw (#673).
+
 ## [0.78.2] — 2027-01-01
 
 ### Fixed

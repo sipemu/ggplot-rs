@@ -167,6 +167,9 @@ pub struct ScaleColorDiscrete {
     /// `hue_pal()` / `viridis_pal()` spread their colours over `n`);
     /// overrides `palette` when set.
     generated: Option<GeneratedPalette>,
+    /// The levels the legend lists ([`with_breaks`](Self::with_breaks));
+    /// `None`: all of them.
+    listed: Option<Vec<String>>,
 }
 
 /// ggplot2's `scale_colour_hue()` parameters (`scales::hue_pal`): `n` hues
@@ -351,7 +354,17 @@ impl ScaleColorDiscrete {
             sorted: true,
             // ggplot2's default: `hue_pal()` over the number of levels.
             generated: Some(GeneratedPalette::Hue(HuePalette::default())),
+            listed: None,
         }
+    }
+
+    /// The levels the legend lists, in this order (ggplot2's `breaks =`,
+    /// #673). The others keep their colour and are drawn, just not listed; a
+    /// name the data doesn't have is ignored. Without any listed level there
+    /// is no legend.
+    pub fn with_breaks(mut self, levels: Vec<String>) -> Self {
+        self.listed = Some(levels);
+        self
     }
 
     /// Colours computed for the number of levels (ggplot2's `hue_pal()` /
@@ -474,6 +487,12 @@ impl Scale for ScaleColorDiscrete {
     }
 
     fn breaks(&self) -> Vec<(f64, String)> {
+        if let Some(listed) = &self.listed {
+            return listed
+                .iter()
+                .filter_map(|l| Some((self.level_position(l)? as f64, l.clone())))
+                .collect();
+        }
         self.levels
             .iter()
             .enumerate()

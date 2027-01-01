@@ -16,6 +16,8 @@ pub struct ScaleManual {
     /// The levels named in `new`, in their order: level i takes value i.
     configured: Vec<String>,
     colors: Vec<RGBAColor>,
+    /// The levels the legend lists ([`with_breaks`](Self::with_breaks)).
+    listed: Option<Vec<String>>,
 }
 
 impl ScaleManual {
@@ -30,7 +32,16 @@ impl ScaleManual {
             data_order: false,
             configured,
             colors,
+            listed: None,
         }
+    }
+
+    /// The levels the legend lists, in this order (ggplot2's `breaks =`,
+    /// #673); the others are drawn in their colour without an entry. See
+    /// [`ScaleColorDiscrete::with_breaks`](super::color::ScaleColorDiscrete::with_breaks).
+    pub fn with_breaks(mut self, levels: Vec<String>) -> Self {
+        self.listed = Some(levels);
+        self
     }
 }
 
@@ -56,6 +67,12 @@ impl Scale for ScaleManual {
     }
 
     fn breaks(&self) -> Vec<(f64, String)> {
+        if let Some(listed) = &self.listed {
+            return listed
+                .iter()
+                .filter_map(|l| Some((self.levels.get_index_of(l)? as f64, l.clone())))
+                .collect();
+        }
         self.levels
             .iter()
             .enumerate()
