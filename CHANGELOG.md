@@ -5,6 +5,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.78.2] — 2027-01-01
+
 ### Fixed
 - A horizontal colourbar above the panel (`LegendPosition::Top`) no longer
   covers the panel's top: it starts where its reserved band starts. Its labels
